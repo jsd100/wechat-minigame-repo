@@ -3,9 +3,8 @@ import {
     _decorator, Camera, Color, Component, DirectionalLight, EffectAsset, Layers, Material, Mesh,
     MeshRenderer, Node, primitives, utils, Vec3,
 } from 'cc';
-import { createAssembly, detach, detachableConnections } from '../core/assembly';
+import { createAssembly } from '../core/assembly';
 import type { AssemblyState } from '../core/assembly';
-import { attract } from '../core/magnet';
 import { validateLevel } from '../core/level-schema';
 import type { LevelData, PartDef, PartKind } from '../core/level-types';
 import { LEVELS } from '../levels';
@@ -16,6 +15,11 @@ import type { HitTarget } from './InputRouter';
 import { PALETTE, partMaterial } from './palette';
 import type { MaterialSpec } from './palette';
 import { PartView } from './PartView';
+import { LevelController } from './LevelController';
+import { HudController } from './HudController';
+import { MagnetController } from './MagnetController';
+import { InstallPreview } from './InstallPreview';
+import { ActivationSequence } from './ActivationSequence';
 
 const { ccclass, property } = _decorator;
 
@@ -130,6 +134,7 @@ const HIT_RADIUS: Record<PartKind, number> = { panel: 0.8, beam: 0.9, gear: 0.55
 /** 竖屏取景：布局沿 X 压缩成纵向椭圆岛，把宽度让给水平视场极窄的竖屏。 */
 const LAYOUT_X_SCALE = 0.72;
 
+
 @ccclass('GameBootstrap')
 export class GameBootstrap extends Component {
     @property
@@ -142,42 +147,126 @@ export class GameBootstrap extends Component {
     @property(EffectAsset)
     standardEffect: EffectAsset | null = null;
 
-    private state: AssemblyState | null = null;
     private readonly views = new Map<string, PartView>();
     private readonly markers = new Map<string, ConnectionView>();
+    private readonly socketPositions = new Map<string, Vec3>();
+    private readonly padMaterials = new Map<string, Material>();
     private readonly meshes = new Map<string, Mesh>();
+    /** 本关生成的所有节点（不含 HUD），换关/重绘时整体销毁。 */
+    private generated: Node[] = [];
     private rig: CameraRig | null = null;
+    private controller: LevelController | null = null;
+    private hud: HudController | null = null;
+    private magnet: MagnetController | null = null;
+    private preview: InstallPreview | null = null;
+    private sequence: ActivationSequence | null = null;
 
     start(): void {
         const effect = this.standardEffect ?? EffectAsset.get('builtin-standard');
         if (!effect) throw new Error('GameBootstrap 无法取得 builtin-standard effect（检查 main.scene 的 standardEffect 引用）');
         this.standardEffect = effect;
-        this.build();
+        this.controller = this.node.addComponent(LevelController);
+        this.magnet = this.node.addComponent(MagnetController);
+        this.preview = this.node.addComponent(InstallPreview);
+        this.sequence = this.node.addComponent(ActivationSequence);
+        this.hud = HudController.create(this.node.scene, {
+            onUndo: () => this.controller?.undoLast(),
+            onReset: () => this.controller?.resetLevel(),
+            onToggleMode: () => this.controller?.toggleMode(),
+            onActivate: () => this.controller?.activate(),
+            onNextLevel: () => this.nextLevel(),
+        });
+        this.setupInput();
+        this.loadLevel(this.levelIndex);
+        // 调试钩子：供模拟器自动化验证读取状态与屏幕坐标（不参与玩法）
+        (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
+            controller: this.controller,
+            camera: this.node.scene.getChildByName('Main Camera')?.getComponent(Camera) ?? null,
+            views: this.views,
+            markers: this.markers,
+        };
     }
 
-    private build(): void {
-        const level = LEVELS[((this.levelIndex % LEVELS.length) + LEVELS.length) % LEVELS.length];
+    /** 加载关卡：清掉上一关节点，按初始状态渲染并重新绑定控制器。 */
+    loadLevel(index: number): void {
+        const level = LEVELS[((index % LEVELS.length) + LEVELS.length) % LEVELS.length];
         const errors = validateLevel(level);
         if (errors.length) throw new Error(`关卡 ${level.id} 校验失败：${errors.join('；')}`);
-        this.state = createAssembly(level);
+        this.render(createAssembly(level));
+    }
+
+    private nextLevel(): void {
+        if (!this.controller) return;
+        this.controller.prepareNextLevel();
+        this.levelIndex = (this.levelIndex + 1) % LEVELS.length;
+        this.loadLevel(this.levelIndex);
+    }
+
+    /** 按 AssemblyState 重建本关全部场景节点（初始加载、撤销、重开共用）。 */
+    private render(state: AssemblyState): void {
+        this.clearGenerated();
+        const level = state.level;
         const layout = layoutLevel(level);
         this.buildEnvironment();
         this.buildIsland(layout);
         level.parts.forEach((part, index) => {
-            this.buildPart(part, index, layout.parts[part.id], layout.anchors.has(part.id));
+            const installed = state.installed.find((i) => i.partId === part.id);
+            const base = layout.parts[part.id];
+            const position: V3 = installed ? layout.sockets[installed.socketId] : base;
+            this.buildPart(part, index, position, layout.anchors.has(part.id));
         });
-        for (const socket of level.sockets) this.buildSocketPad(layout.sockets[socket.id]);
+        for (const socket of level.sockets) this.buildSocketPad(socket.id, layout.sockets[socket.id]);
         for (const conn of level.connections) {
-            if (!conn.detachable) continue;
-            // 标记放在连接线靠近非锚定端的一侧（70%），避免落在锚定机体内部被遮住
+            if (!conn.detachable || state.detachedConnections.includes(conn.id)) continue;
+            // 标记放在连接线靠近非锚定端的一侧，避免落在锚定机体内部被遮住
             const [pa, pb] = layout.anchors.has(conn.a) ? [conn.a, conn.b] : [conn.b, conn.a];
             const a = this.endpointPosition(pa, layout);
             const b = this.endpointPosition(pb, layout);
-            const at = a.clone().lerp(b, 0.85).add3f(0, 0.14, 0);
-            this.buildConnectionMarker(conn.id, at);
+            this.buildConnectionMarker(conn.id, a.clone().lerp(b, 0.85).add3f(0, 0.14, 0));
+        }
+        // 状态同步：detached/carried 抬起并亮辉光，repelled 变暗
+        for (const [id, view] of this.views) {
+            const status = state.status[id];
+            if (status === 'detached' || status === 'carried') view.node.setPosition(view.node.position.x, view.node.position.y + 0.55, view.node.position.z);
+            view.setStatus(status);
+            if (state.repelled.includes(id)) view.setRepelled(true);
         }
         this.setupCamera(layout);
-        this.setupInput(level);
+        this.magnet?.bind(this.views);
+        this.preview && this.registerPads();
+        this.sequence?.configure(this.node.scene.getChildByName('Main Light')?.getComponent(DirectionalLight) ?? null, this.views, this.padMaterials);
+        if (this.controller && this.hud && this.magnet && this.preview && this.sequence) {
+            this.controller.bind(level, {
+                level,
+                views: this.views,
+                markers: this.markers,
+                socketPositions: this.socketPositions,
+                padMaterials: this.padMaterials,
+                hud: this.hud,
+                magnet: this.magnet,
+                preview: this.preview,
+                sequence: this.sequence,
+                rerender: (next) => this.render(next),
+            });
+        }
+    }
+
+    private registerPads(): void {
+        this.preview?.clear();
+        for (const [id, position] of this.socketPositions) {
+            const pad = this.generated.find((n) => n.name === `接口-${id}`);
+            if (pad) this.preview?.register(id, pad, position);
+        }
+    }
+
+    private clearGenerated(): void {
+        for (const node of this.generated) { node.removeFromParent(); node.destroy(); }
+        this.generated = [];
+        this.views.clear();
+        this.markers.clear();
+        this.socketPositions.clear();
+        this.padMaterials.clear();
+        if (this.rig) { this.rig.destroy(); this.rig = null; }
     }
 
     private endpointPosition(ref: string, layout: LevelLayout): Vec3 {
@@ -199,6 +288,11 @@ export class GameBootstrap extends Component {
             light.node.setRotationFromEuler(-42, 25, 0);
             light.color = Color.fromHEX(new Color(), '#fff1dc');
         }
+    }
+
+    private track<T extends Node>(node: T): T {
+        this.generated.push(node);
+        return node;
     }
 
     private mesh(key: string, create: () => primitives.IGeometry): Mesh {
@@ -225,7 +319,7 @@ export class GameBootstrap extends Component {
     }
 
     private buildIsland(layout: LevelLayout): void {
-        const island = new Node('浮岛基座');
+        const island = this.track(new Node('浮岛基座'));
         island.setParent(this.node);
         // 椭圆岛：X 向按压缩比例缩放节点，半径跟随布局外沿
         const { rx, rz } = islandRadii(layout);
@@ -236,11 +330,10 @@ export class GameBootstrap extends Component {
         rimNode.setPosition(0, 0, 0);
         rimNode.setRotationFromEuler(90, 0, 0);
         rimNode.setScale(rx / rz, 1, 1);
-        island.setScale(1, 1, 1);
     }
 
     private buildPart(part: PartDef, index: number, position: V3, isAnchor: boolean): void {
-        const root = new Node(`零件-${part.id}`);
+        const root = this.track(new Node(`零件-${part.id}`));
         root.layer = Layers.Enum.DEFAULT;
         root.setParent(this.node);
         root.setPosition(position[0], position[1], position[2]);
@@ -254,8 +347,7 @@ export class GameBootstrap extends Component {
             this.addMeshNode(root, '辐条A', spoke, material);
             this.addMeshNode(root, '辐条B', spoke, material).node.setRotationFromEuler(0, 90, 0);
         } else {
-            const mesh = this.partMesh(part.kind, isAnchor);
-            body = this.addMeshNode(root, '本体', mesh, material);
+            body = this.addMeshNode(root, '本体', this.partMesh(part.kind, isAnchor), material);
         }
         const view = root.addComponent(PartView);
         view.bind(part.id, body, material, isAnchor ? 1.05 : HIT_RADIUS[part.kind]);
@@ -273,17 +365,20 @@ export class GameBootstrap extends Component {
         }
     }
 
-    private buildSocketPad(position: V3): void {
-        const pad = new Node('接口');
+    private buildSocketPad(socketId: string, position: V3): void {
+        const pad = this.track(new Node(`接口-${socketId}`));
         pad.setParent(this.node);
         pad.setPosition(position[0], position[1], position[2]);
         const ring = this.mesh('socket-ring', () => primitives.torus(0.42, 0.05, { radialSegments: 8, tubularSegments: 28 }));
-        const node = this.addMeshNode(pad, '环', ring, this.material({ ...PALETTE.magnet, emissiveIntensity: 0.9 })).node;
+        const material = this.material({ ...PALETTE.magnet, emissiveIntensity: 0.9 });
+        this.padMaterials.set(socketId, material);
+        const node = this.addMeshNode(pad, '环', ring, material).node;
         node.setRotationFromEuler(90, 0, 0);
+        this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2]));
     }
 
     private buildConnectionMarker(connectionId: string, position: Vec3): void {
-        const node = new Node(`连接-${connectionId}`);
+        const node = this.track(new Node(`连接-${connectionId}`));
         node.layer = Layers.Enum.DEFAULT;
         node.setParent(this.node);
         const marker = this.mesh('conn-marker', () => primitives.sphere(0.17, { segments: 12 }));
@@ -299,96 +394,42 @@ export class GameBootstrap extends Component {
         const camera = cameraNode.getComponent(Camera);
         // 取景范围 = 岛面椭圆（布局外沿已包含在内）
         const { rx, rz } = islandRadii(layout);
-        const centerZ = 0.5;
         const rig = this.node.addComponent(CameraRig);
         rig.bind(cameraNode, camera);
-        rig.focus(new Vec3(0, 0.35, centerZ), rx + 0.3, rz + 0.3);
+        // 预留底部 HUD 高度：注视点略向上抬
+        rig.focus(new Vec3(0, 0.35, 0.5), rx + 0.3, rz + 0.3 + 1.2);
         this.rig = rig;
     }
 
-    private setupInput(level: LevelData): void {
+    private setupInput(): void {
         const cameraNode = this.node.scene.getChildByName('Main Camera');
         const camera = cameraNode?.getComponent(Camera);
-        const rig = this.rig;
-        if (!camera || !rig) throw new Error('相机未就绪');
+        if (!camera) throw new Error('相机未就绪');
         const router = this.node.addComponent(InputRouter);
         router.configure({
             camera,
-            busy: () => this.state?.busy ?? false,
-            setCameraLocked: (locked) => { locked ? rig.lock() : rig.unlock(); },
-            parts: (): HitTarget[] => level.parts.map((p) => {
-                const view = this.views.get(p.id);
+            busy: () => this.controller?.state?.busy ?? true,
+            setCameraLocked: (locked) => { if (this.rig) { if (locked) this.rig.lock(); else this.rig.unlock(); } },
+            parts: (): HitTarget[] => (this.controller?.draggableParts() ?? []).map((id) => {
+                const view = this.views.get(id);
                 const center = new Vec3();
                 view?.node.getWorldPosition(center);
-                return { id: p.id, center, radius: view?.hitRadius ?? 0.6 };
+                return { id, center, radius: view?.hitRadius ?? 0.6 };
             }),
-            connections: (): HitTarget[] => {
-                if (!this.state) return [];
-                return detachableConnections(this.state).map((id) => {
-                    const marker = this.markers.get(id);
-                    const center = new Vec3();
-                    marker?.node.getWorldPosition(center);
-                    return { id, center, radius: marker?.hitRadius ?? 0.4 };
-                });
-            },
+            connections: (): HitTarget[] => (this.controller?.detachableNow() ?? []).map((id) => {
+                const marker = this.markers.get(id);
+                const center = new Vec3();
+                marker?.node.getWorldPosition(center);
+                return { id, center, radius: marker?.hitRadius ?? 0.4 };
+            }),
+            blocked: (x, y) => this.hud?.containsPoint(x, y) ?? false,
             callbacks: {
-                onTapConnection: (id) => this.handleDetach(id),
-                onDragPart: (id, delta) => this.handleDragPart(id, delta),
-                onRotate: (direction) => rig.snapRotate(direction),
+                onTapConnection: (id) => this.controller?.onTapConnection(id),
+                onDragPart: (id, delta) => this.controller?.onDragPart(id, delta),
+                onDragEnd: (id) => this.controller?.onDragEnd(id),
+                onTapPart: (id) => this.controller?.onTapPart(id),
+                onRotate: (direction) => this.rig?.snapRotate(direction),
             },
         });
-    }
-
-    /** 点选拆解：core 判定 + busy 守卫，动画结束才解除 busy（Review Focus #3）。 */
-    private handleDetach(connectionId: string): void {
-        if (!this.state || this.state.busy) return;
-        let next: AssemblyState;
-        try {
-            next = detach(this.state, connectionId);
-        } catch {
-            return; // 不可拆/已拆：忽略
-        }
-        const before = this.state;
-        const freed = next.level.parts.filter(
-            (p) => before.status[p.id] === 'attached' && next.status[p.id] === 'detached',
-        );
-        this.state = { ...next, busy: true };
-        this.markers.get(connectionId)?.setDetached();
-        let pending = freed.length;
-        const settle = (): void => {
-            pending -= 1;
-            if (pending <= 0 && this.state) this.state = { ...this.state, busy: false };
-        };
-        if (freed.length === 0) {
-            this.state = { ...this.state, busy: false };
-            return;
-        }
-        for (const part of freed) {
-            const view = this.views.get(part.id);
-            if (!view) { settle(); continue; }
-            view.playDetach(() => {
-                view.setStatus('detached');
-                settle();
-            });
-        }
-    }
-
-    /** 拖动零件：detached → 吸引为 carried，随后跟随手指水平移动。 */
-    private handleDragPart(partId: string, delta: Vec3): void {
-        if (!this.state || this.state.busy) return;
-        const view = this.views.get(partId);
-        if (!view) return;
-        const status = this.state.status[partId];
-        if (status === 'attached' || status === 'installed') return;
-        if (status === 'detached') {
-            try {
-                this.state = attract(this.state, [partId]);
-            } catch {
-                return;
-            }
-            view.setStatus('carried');
-        }
-        const position = view.node.position;
-        view.node.setPosition(position.x + delta.x, position.y, position.z + delta.z);
     }
 }

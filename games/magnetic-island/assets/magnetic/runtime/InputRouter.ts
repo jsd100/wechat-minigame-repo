@@ -14,6 +14,10 @@ export interface HitTarget {
 export interface InputRouterCallbacks {
     onTapConnection(connectionId: string): void;
     onDragPart(partId: string, worldDelta: Vec3): void;
+    /** 拖动结束（无论是否移动）：调用方据此判定落点接口。 */
+    onDragEnd(partId: string): void;
+    /** 短按零件（未拖动）：排斥模式下用于 repel。 */
+    onTapPart(partId: string): void;
     onRotate(direction: 1 | -1): void;
 }
 
@@ -53,6 +57,7 @@ export class InputRouter extends Component {
     private connections: () => HitTarget[] = () => [];
     private busy: () => boolean = () => false;
     private setCameraLocked: (locked: boolean) => void = () => {};
+    private blocked: (x: number, y: number) => boolean = () => false;
     private callbacks: InputRouterCallbacks | null = null;
     private drag: DragState | null = null;
 
@@ -62,6 +67,8 @@ export class InputRouter extends Component {
         connections: () => HitTarget[];
         busy: () => boolean;
         setCameraLocked: (locked: boolean) => void;
+        /** 触摸点是否落在 HUD 等界面元素上：是则本次触摸不进入游戏手势。 */
+        blocked?: (x: number, y: number) => boolean;
         callbacks: InputRouterCallbacks;
     }): void {
         this.camera = options.camera;
@@ -69,6 +76,7 @@ export class InputRouter extends Component {
         this.connections = options.connections;
         this.busy = options.busy;
         this.setCameraLocked = options.setCameraLocked;
+        this.blocked = options.blocked ?? (() => false);
         this.callbacks = options.callbacks;
     }
 
@@ -92,13 +100,14 @@ export class InputRouter extends Component {
         const origin = ray.o;
         const dir = ray.d.clone().normalize();
         let best: { target: HitTarget; kind: 'part' | 'connection'; d: number } | null = null;
-        for (const kind of ['part', 'connection'] as const) {
+        // 连接标记优先于零件：标记球体小、是拆解的唯一入口，不能被抬起/贴近的零件挡住
+        for (const kind of ['connection', 'part'] as const) {
             const targets = kind === 'part' ? this.parts() : this.connections();
             for (const target of targets) {
                 const d = raySphere(origin, dir, target.center, target.radius);
                 if (d >= 0 && (!best || d < best.d)) best = { target, kind, d };
             }
-            if (best) break; // 零件优先级高于连接点
+            if (best) break;
         }
         return best ? { target: best.target, kind: best.kind } : { target: null, kind: 'none' };
     }
@@ -116,6 +125,7 @@ export class InputRouter extends Component {
         if (this.busy() || !this.callbacks) return;
         if (this.drag) this.setCameraLocked(false); // 多指接管时先释放上一手势的相机锁
         const location = touch.getLocation();
+        if (this.blocked(location.x, location.y)) return; // 落在 HUD 上：交给界面处理
         const { target, kind } = this.pick(location.x, location.y);
         const intent = resolveGesture(kind === 'none' ? 'none' : kind);
         if (intent === 'drag-part') this.setCameraLocked(true);
@@ -144,7 +154,7 @@ export class InputRouter extends Component {
             if (!point) return;
             if (this.drag.lastPoint) {
                 const delta = point.clone().subtract(this.drag.lastPoint);
-                this.callbacks.onDragPart(this.drag.id, delta);
+                if (delta.lengthSqr() > 1e-6) this.callbacks.onDragPart(this.drag.id, delta);
             }
             this.drag.lastPoint = point;
         }
@@ -156,11 +166,16 @@ export class InputRouter extends Component {
         const location = touch.getLocation();
         const drag = this.drag;
         this.drag = null;
+        const moved = Math.hypot(location.x - drag.startX, location.y - drag.startY);
+        const quick = Date.now() - drag.startTime <= TAP_MAX_MS;
         if (drag.intent === 'tap-connection' && drag.id) {
-            const moved = Math.hypot(location.x - drag.startX, location.y - drag.startY);
-            if (moved <= TAP_MAX_DISTANCE && Date.now() - drag.startTime <= TAP_MAX_MS) {
-                this.callbacks.onTapConnection(drag.id);
-            }
+            if (moved <= TAP_MAX_DISTANCE && quick) this.callbacks.onTapConnection(drag.id);
+            return;
+        }
+        if (drag.intent === 'drag-part' && drag.id) {
+            // 未拖动的短按视为点选零件（排斥模式取件）；否则按落点处理
+            if (moved <= TAP_MAX_DISTANCE && quick) this.callbacks.onTapPart(drag.id);
+            else this.callbacks.onDragEnd(drag.id);
             return;
         }
         if (drag.intent === 'rotate') {

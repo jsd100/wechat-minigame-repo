@@ -1,0 +1,57 @@
+// 接口预览：拖动 carried 零件时高亮合法接口；最近的接口（吸附范围内）放大提示。
+import { _decorator, Component, Node, tween, Vec3 } from 'cc';
+import type { SocketDef } from '../core/level-types';
+
+const { ccclass } = _decorator;
+
+const SNAP_DISTANCE = 2.0;
+
+@ccclass('InstallPreview')
+export class InstallPreview extends Component {
+    private pads = new Map<string, Node>();
+    private positions = new Map<string, Vec3>();
+    private showing = new Set<string>();
+
+    /** 由 GameBootstrap 注入接口环节点与其世界坐标。 */
+    register(socketId: string, pad: Node, worldPosition: Vec3): void {
+        this.pads.set(socketId, pad);
+        this.positions.set(socketId, worldPosition);
+    }
+
+    /** 显示合法接口；返回距离 partWorld 最近的合法接口 id（在吸附范围内）或 null。 */
+    showSockets(sockets: SocketDef[], partWorld: Vec3): string | null {
+        const legal = new Set(sockets.map((s) => s.id));
+        for (const [id, pad] of this.pads) {
+            const legalNow = legal.has(id);
+            if (legalNow && !this.showing.has(id)) {
+                this.showing.add(id);
+                tween(pad).to(0.18, { scale: new Vec3(1.25, 1.25, 1.25) }).start();
+            } else if (!legalNow && this.showing.has(id)) {
+                this.showing.delete(id);
+                tween(pad).to(0.18, { scale: new Vec3(1, 1, 1) }).start();
+            }
+        }
+        let nearest: string | null = null;
+        let nearestDistance = SNAP_DISTANCE;
+        for (const s of sockets) {
+            const p = this.positions.get(s.id);
+            if (!p) continue;
+            const d = Vec3.distance(p, partWorld);
+            if (d <= nearestDistance) { nearestDistance = d; nearest = s.id; }
+        }
+        for (const [id, pad] of this.pads) {
+            const isNearest = id === nearest;
+            const target = isNearest ? 1.7 : (this.showing.has(id) ? 1.25 : 1);
+            tween(pad).to(0.12, { scale: new Vec3(target, target, target) }).start();
+        }
+        return nearest;
+    }
+
+    clear(): void {
+        for (const id of this.showing) {
+            const pad = this.pads.get(id);
+            if (pad) tween(pad).to(0.18, { scale: new Vec3(1, 1, 1) }).start();
+        }
+        this.showing.clear();
+    }
+}
