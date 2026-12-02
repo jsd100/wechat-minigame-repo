@@ -1,0 +1,14 @@
+{
+  "platform": "wechatgame",
+  "outputName": "wechatgame-playtest",
+  "buildPath": "project://build",
+  "debug": false,
+  "packages": {
+    "wechatgame": {
+      "appid": "touristappid",
+      "orientation": "portrait",
+      "separateEngine": false,
+      "wasmSubpackage": false
+    }
+  }
+}

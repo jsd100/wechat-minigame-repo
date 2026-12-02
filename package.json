@@ -11,6 +11,7 @@
     "build:breakfast": "npm run build:wechatgame --workspace=breakfast-stall",
     "dev:cocos:breakfast": "npm run dev:cocos --workspace=breakfast-stall",
     "build:magnetic": "npm run build:wechatgame --workspace=magnetic-island",
+    "build:magnetic:playtest": "npm run build:playtest --workspace=magnetic-island",
     "dev:cocos:magnetic": "npm run dev:cocos --workspace=magnetic-island"
   },
   "workspaces": [

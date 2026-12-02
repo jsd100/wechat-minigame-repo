@@ -3,7 +3,8 @@ const { statSync } = require('node:fs');
 const path = require('node:path');
 
 const projectDir = path.resolve(__dirname, '..');
-const configPath = path.join(projectDir, 'build.wechatgame.json');
+// 默认调试包；COCOS_BUILD_CONFIG=build.wechatgame.playtest.json 生成试玩包（非 debug + 微信引擎分离）
+const configPath = path.resolve(projectDir, process.env.COCOS_BUILD_CONFIG || 'build.wechatgame.json');
 const { buildPath, outputName } = require(configPath);
 const outputDir = path.resolve(projectDir, buildPath.replace(/^project:\/\//, ''), outputName);
 function findRepoRoot(start) {
@@ -50,4 +51,4 @@ for (const filename of ['game.js', 'game.json', 'project.config.json']) {
     }
 }
 
-console.log(`微信小游戏调试包已生成于 ${outputDir}`);
+console.log(`微信小游戏包已生成于 ${outputDir}（配置 ${path.basename(configPath)}）`);

@@ -10,7 +10,8 @@
 - `settings/`：Creator 工程设置。
 - `tools/`：本游戏的构建、类型检查、身份检查和素材维护脚本。
 - `tests/`：纯逻辑测试及最小测试声明。
-- `build.wechatgame.json`：微信调试构建配置（测试号）；`build/wechatgame/` 为产物。
+- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、引擎模块裁剪）；`build/` 为产物（不入库）。
+- `settings/v2/packages/engine.json`：引擎模块白名单，只保留渲染/UI/Tween 相关模块；新增依赖物理、动画、粒子等功能时必须同步开启，否则构建产物缺模块。
 - 原型不引入 Cocos 物理模块；所有运动由 Tween 或自写轻量位移实现；结构判定为离散规则。
 
 ## 稳定入口
@@ -36,3 +37,28 @@ npm run dev:cocos:magnetic
 ### 工程检查
 
 `npm run check --workspace=magnetic-island` 检查工程 UUID、Creator 版本、测试号 AppID 与配置中不出现其他游戏的身份。
+
+## 试玩包
+
+`npm run build:magnetic:playtest` 生成 `build/wechatgame-playtest/`，操作说明、关卡思路与观察重点见 [试玩指南](playtest-guide.md)。
+
+## 验收记录
+
+### 2026-12-02 原型 Task 7–9（运行时、交互闭环、试玩包）
+
+环境：Cocos Creator 3.8.8（便携版）、微信开发者工具模拟器（iPhone 竖屏 592×1280 截图）、Node 24.21。
+
+| 项目 | 结果 |
+|---|---|
+| 纯规则测试 | `npm test --workspace=magnetic-island` 44/44 通过（含 controller-map 手势翻译 9 例） |
+| 类型检查 | `npm run typecheck --workspace=magnetic-island` 0 错误 |
+| 工程检查 | `npm run check` 全部通过 |
+| 场景冒烟 | 第 1 关程序化场景加载，Console 0 error；整岛进画，HUD 位于顶部标题/状态与底部四按钮 |
+| 交互闭环（模拟器真实触摸注入） | 点标记拆解 2 处 → 拖动两根梁装入 deck1/deck2 → 启动 → 环境压暗、装入件点亮 → 结算“区域恢复运转 / 拆解 2 处（最少 2 处）” → 下一关进入第 2 关 |
+| 失败分支 | 第 2 关未装入直接启动 → 提示“未通过：未形成导通路径”，回到编辑态，结构保留 |
+| 磁极 | 切换排斥模式后点选零件进入 repelled；空处滑动相机吸附到 45° |
+| 试玩包 | `build:magnetic:playtest` 主包 2.56 MB（≤ 4 MB），模拟器 Console 0 error，通关流程与调试包一致 |
+
+修复记录：builtin-standard effect 未被工程引用导致构建裁掉（场景 `standardEffect` 引用修复）；`pauseSystemEvents` 误用导致按钮永久失灵；连接标记被抬起零件遮挡（命中优先级改为标记优先）；通关后“下一关”被 busy 暂停。
+
+未覆盖：真机帧率与触控、音效、存档；引擎分离（微信引擎插件）需账号侧授权后验证。
