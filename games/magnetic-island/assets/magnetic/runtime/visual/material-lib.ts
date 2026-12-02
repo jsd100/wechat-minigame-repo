@@ -1,5 +1,5 @@
 // 材质库：加载贴图，构建共享 PBR 材质（黄铜 / 釉面搪瓷 / 草地 / 岩石 / 自发光）。
-import { EffectAsset, ImageAsset, Material, Texture2D, Vec3, Vec4, gfx, resources } from "cc";
+import { EffectAsset, ImageAsset, Material, Texture2D, TextureCube, Vec3, Vec4, gfx, resources } from "cc";
 import type { IMaterialInfo } from "cc";
 
 export const ENAMEL = {
@@ -60,25 +60,54 @@ function setTiling(m: Material, t: number): void {
 
 /** 运行时生成一张竖向渐变图供天空球使用。 */
 export function makeSkyTexture(): Texture2D {
-    const h = 128; const w = 4;
+    // 横向 256 列才能画出云团（云在水平方向首尾相接，转动相机时不会出现接缝）
+    const h = 128; const w = 256;
     const data = new Uint8Array(w * h * 4);
     // 贴图纵向对应天空球海拔：顶部深蓝 → 地平线浅蓝 → 地平线以下暖白
     const top: [number, number, number] = [0.34, 0.64, 0.98];
     const mid: [number, number, number] = [0.66, 0.86, 1.00];
     const low: [number, number, number] = [0.94, 0.95, 0.90];
+    // 云：每团由几块扁椭圆叠成，只放在地平线上方一条带里，淡而柔，不抢主体
+    const rnd = seeded(11);
+    const blobs: Array<[number, number, number, number]> = [];
+    for (let c = 0; c < 7; c += 1) {
+        const cx = (c + 0.15 + rnd() * 0.7) / 7; const cy = 0.395 + rnd() * 0.085; const s = 0.8 + rnd() * 0.6;
+        const n = 4 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k += 1) {
+            blobs.push([cx + (rnd() - 0.5) * 0.07, cy + (rnd() - 0.5) * 0.014, (0.022 + rnd() * 0.02) * s, (0.005 + rnd() * 0.005) * s]);
+        }
+    }
     for (let y = 0; y < h; y += 1) {
         const t = y / (h - 1);
         const c = t < 0.5 ? lerp3(top, mid, t / 0.5) : lerp3(mid, low, Math.min(1, (t - 0.5) / 0.25));
         for (let x = 0; x < w; x += 1) {
+            const u = (x + 0.5) / w;
+            let d = 0;
+            for (const [bx, by, rx, ry] of blobs) {
+                let dx = Math.abs(u - bx); dx = Math.min(dx, 1 - dx); // 水平环绕
+                const ex = dx / rx; const ey = (t - by) / ry;
+                d += Math.exp(-(ex * ex + ey * ey) * 1.6);
+            }
+            const a = Math.max(0, Math.min(1, (d - 0.3) / 0.5)) * 0.8;
             const i = (y * w + x) * 4;
-            data[i] = Math.round(c[0] * 255); data[i + 1] = Math.round(c[1] * 255); data[i + 2] = Math.round(c[2] * 255); data[i + 3] = 255;
+            data[i] = Math.round((c[0] + (1 - c[0]) * a) * 255);
+            data[i + 1] = Math.round((c[1] + (1 - c[1]) * a) * 255);
+            data[i + 2] = Math.round((c[2] + (1 - c[2]) * a) * 255);
+            data[i + 3] = 255;
         }
     }
     const image = new ImageAsset({ _data: data, width: w, height: h, format: gfx.Format.RGBA8, _compressed: false } as any);
     const tex = new Texture2D();
     tex.image = image;
-    tex.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE);
+    tex.setWrapMode(Texture2D.WrapMode.REPEAT, Texture2D.WrapMode.CLAMP_TO_EDGE);
+    tex.setFilters(Texture2D.Filter.LINEAR, Texture2D.Filter.LINEAR);
     return tex;
+}
+
+/** 固定种子的伪随机数：云的位置每次一致。 */
+function seeded(seed: number): () => number {
+    let state = seed >>> 0;
+    return (): number => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
 }
 
 function lerp3(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
@@ -98,15 +127,16 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
     return {
         textures: { grass, rock, brass, tuft },
         standard,
-        brass: (t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : `brass:${t}`, () => {
-            const m = makeMaterial(standard, brass ? { USE_ALBEDO_MAP: true } : {});
-            // 无环境反射贴图时金属度 1.0 会渲染成黑色，改为“亮黄铜漆面”：低金属度 + 暖色高光
-            // 注意：没有环境反射时金属度一高就会发黑（试过 0.4，整体变深棕），只能靠低粗糙度收出亮高光
-            m.setProperty('roughness', 0.16);
-            m.setProperty('metallic', 0.22);
+        // 抛光黄铜：不用带锈色的贴图（会让塔架读成深棕木头），纯金色 + 低粗糙度高光 + 少量自发光提亮背光面。
+        // 注意：当前运行环境里引擎的环境反射不生效（天空盒环境图 / 反射探针烘焙图都试过），金属度不能高，否则发黑。
+        brass: (_t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : 'brass', () => {
+            const m = makeMaterial(standard, {});
+            m.setProperty('roughness', 0.34);
+            m.setProperty('metallic', 0.15);
             m.setProperty('specularIntensity', 1.0);
-            m.setProperty('mainColor', new Vec4(1.0, 0.84, 0.52, 1));
-            if (brass) m.setProperty('mainTexture', brass), setTiling(m, t);
+            m.setProperty('mainColor', new Vec4(1.0, 0.72, 0.33, 1));
+            m.setProperty('emissive', new Vec4(0.3, 0.18, 0.06, 1));
+            m.setProperty('emissiveScale', new Vec3(0.2, 0.2, 0.2));
             return m;
         }),
         brassDim: (t = 2) => memo(`brass-dim:${t}`, () => {
@@ -121,7 +151,8 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         enamel: (color) => {
             const m = makeMaterial(standard, {});
             m.setProperty('mainColor', new Vec4(color[0], color[1], color[2], color[3]));
-            m.setProperty('roughness', 0.1);
+            // 亮釉搪瓷：光滑漆面，靠环境图映出天空色的柔和高光
+            m.setProperty('roughness', 0.12);
             m.setProperty('metallic', 0.0);
             m.setProperty('specularIntensity', 1.0);
             return m;
@@ -167,3 +198,4 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         }),
     };
 }
+
