@@ -92,7 +92,7 @@ export function house(brass: GeometryBuilder, enamel: GeometryBuilder, radius: n
     brass.add({ geometry: cyl(radius * 0.12, radius * 0.14, radius * 0.9, 8), position: v(radius * 0.45, radius * 2.0, 0) });
 }
 
-/** 格构风机塔：四根渐收塔腿 + 水平撑 + 斜撑 + 顶部平台，底在 y=0。返回顶部平台高度。 */
+/** 格构风机塔：四根渐收塔腿 + 水平撑 + 隔层斜撑 + 顶部平台，底在 y=0。返回顶部平台高度。 */
 export function latticeTower(b: GeometryBuilder, height: number, baseHalf: number, topHalf: number): number {
     const levels = 5;
     for (let i = 0; i < levels; i += 1) {
@@ -111,30 +111,30 @@ export function latticeTower(b: GeometryBuilder, height: number, baseHalf: numbe
         b.add({ geometry: box(h1 * 2, 0.045, 0.045), position: v(0, y1, h1) });
         b.add({ geometry: box(0.045, 0.045, h1 * 2), position: v(-h1, y1, 0) });
         b.add({ geometry: box(0.045, 0.045, h1 * 2), position: v(h1, y1, 0) });
-        // 斜撑
-        const dl = Math.hypot(h0 + h1, y1 - y0);
-        const dAng = Math.atan2(y1 - y0, h0 + h1) * 180 / Math.PI;
-        b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, -(h0 + h1) / 2), rotation: v(0, 0, dAng) });
-        b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, (h0 + h1) / 2), rotation: v(0, 0, -dAng) });
-        b.add({ geometry: box(dl, 0.035, 0.035), position: v(-(h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(dAng, 0, 0) });
-        b.add({ geometry: box(dl, 0.035, 0.035), position: v((h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(-dAng, 0, 0) });
+        // 斜撑：隔层才加，塔架线条太多会和可拆的梁混在一起
+        if (i % 2 === 0) {
+            const dl = Math.hypot(h0 + h1, y1 - y0);
+            const dAng = Math.atan2(y1 - y0, h0 + h1) * 180 / Math.PI;
+            b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, -(h0 + h1) / 2), rotation: v(0, 0, dAng) });
+            b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, (h0 + h1) / 2), rotation: v(0, 0, -dAng) });
+            b.add({ geometry: box(dl, 0.035, 0.035), position: v(-(h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(dAng, 0, 0) });
+            b.add({ geometry: box(dl, 0.035, 0.035), position: v((h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(-dAng, 0, 0) });
+        }
     }
     b.add({ geometry: cyl(topHalf * 1.6, topHalf * 1.6, 0.12, 24), position: v(0, height, 0) });
     b.add({ geometry: cyl(0.16, 0.22, 0.5, 12), position: v(0, height + 0.3, 0) });
     return height;
 }
 
-/** 风机叶轮：轮毂 + 辐条 + 四片奶油帆叶（黄铜边框），面朝 +Z，中心在原点。 */
+/** 风机叶轮：轮毂 + 四片奶油帆叶（黄铜边框），面朝 +Z，中心在原点。 */
 export function rotor(brass: GeometryBuilder, enamel: GeometryBuilder, sailLen: number): void {
     brass.add({ geometry: cyl(0.32, 0.32, 0.36, 20), rotation: v(90, 0, 0) });
-    for (let i = 0; i < 8; i += 1) brass.add({ geometry: box(sailLen * 0.6, 0.045, 0.045), rotation: v(0, 0, (i / 8) * 180) });
     const sw = sailLen * 0.3;
     for (let i = 0; i < 4; i += 1) {
         brass.begin(v(0, 0, 0.08), v(0, 0, i * 90));
         brass.add({ geometry: box(sailLen * 0.8, 0.05, 0.05), position: v(sailLen * 0.56, sw / 2, 0) });
         brass.add({ geometry: box(sailLen * 0.8, 0.05, 0.05), position: v(sailLen * 0.56, -sw / 2, 0) });
         brass.add({ geometry: box(0.05, sw, 0.05), position: v(sailLen * 0.96, 0, 0) });
-        for (let k = 0; k < 5; k += 1) brass.add({ geometry: box(0.03, sw, 0.03), position: v(sailLen * (0.2 + k * 0.18), 0, 0) });
         brass.end();
         enamel.begin(v(0, 0, 0.04), v(0, 0, i * 90));
         enamel.add({ geometry: box(sailLen * 0.72, sw * 0.9, 0.02), position: v(sailLen * 0.56, 0, 0) });

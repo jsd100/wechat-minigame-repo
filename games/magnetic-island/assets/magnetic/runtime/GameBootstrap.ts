@@ -1,5 +1,5 @@
 // 场景引导：按 LevelData 程序化生成浮岛场景，装配相机、输入与核心状态机。
-// 视觉按设计稿 enamel-v1：浅蓝渐变天空、草岩浮岛、黄铜机器山与格构风机塔、三色铆钉搪瓷件、青色磁力光带。
+// 视觉按设计稿 enamel-v1：浅蓝渐变天空、草岩浮岛、格构风机塔与三色铆钉搪瓷件。装饰从简，画面只突出可操作的东西。
 import {
     _decorator, Camera, Color, Component, DirectionalLight, EffectAsset, Layers, Material, Mesh,
     MeshRenderer, Node, primitives, screen, utils, Vec3, Vec4, view,
@@ -25,8 +25,8 @@ import { GeometryBuilder } from './visual/geo-builder';
 type IGeometry = primitives.IGeometry;
 import { CYAN, ENAMEL, loadMaterials, makeMaterial, makeSkyTexture } from './visual/material-lib';
 import type { MaterialLibrary } from './visual/material-lib';
-import { ISLAND_RADIUS, TOWER_HEIGHT, clock, enamelPanel, gear, house, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
-import { GRASS_TOP_Y, buildFloatingRocks, buildFlowers, buildIslandTop, buildRockBase, buildSwirl, buildTufts, machinePile } from './visual/island-kit';
+import { ISLAND_RADIUS, TOWER_HEIGHT, enamelPanel, gear, house, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
+import { GRASS_TOP_Y, buildFlowers, buildIslandTop, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
 import type { PileEnamel } from './visual/island-kit';
 import { GoalProp } from './visual/goal-prop';
 
@@ -152,10 +152,8 @@ export class GameBootstrap extends Component {
     private readonly markers = new Map<string, ConnectionView>();
     private readonly socketPositions = new Map<string, Vec3>();
     private readonly padMaterials = new Map<string, Material>();
-    private readonly swirls: Node[] = [];
     private rotorNode: Node | null = null;
     private rotorAngle = 0;
-    private readonly swirlStarts: number[] = [];
     private introTime = 0;
     private restored = false;
     private goal: GoalProp | null = null;
@@ -234,10 +232,8 @@ export class GameBootstrap extends Component {
         this.hud.syncBeacons(points);
     }
 
-    /** 场景里有被拆下的零件时才显示磁力光带：青色只代表“磁力正在起作用”，平时不占画面。 */
-    setMagnetActive(active: boolean): void {
-        for (const node of this.swirls) node.active = active;
-    }
+    /** 磁力状态由零件自身的青光表达；岛上不再有光带（保留接口供关卡控制器调用）。 */
+    setMagnetActive(_active: boolean): void {}
 
     /** 通关后风机恢复运转（由关卡控制器在演出开始时调用）。 */
     setRestored(restored: boolean): void { this.restored = restored; }
@@ -395,7 +391,7 @@ export class GameBootstrap extends Component {
         void lib;
     }
 
-    // ---------- 岛体：草顶、岩石锥底、草丛、小花、漂浮小石、磁力光带 ----------
+    // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------
 
     private buildIsland(): void {
         const lib = this.lib as MaterialLibrary;
@@ -406,39 +402,28 @@ export class GameBootstrap extends Component {
         this.addMeshNode(island, '岩石底', buildRockBase(), lib.rock());
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS;
-        this.addMeshNode(island, '草丛', buildTufts(220, offBridge), lib.tuft(), false);
-        this.addMeshNode(island, '小花', buildFlowers(70, offBridge), lib.flat([1, 1, 1, 1]), false);
+        this.addMeshNode(island, '草丛', buildTufts(90, offBridge), lib.tuft(), false);
+        this.addMeshNode(island, '小花', buildFlowers(20, offBridge), lib.flat([1, 1, 1, 1]), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
         this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
-        const rocks = buildFloatingRocks();
-        this.addMeshNode(island, '漂浮小石-草', rocks.grass, lib.grass());
-        this.addMeshNode(island, '漂浮小石-岩', rocks.rock, lib.rock());
-        // 机器山 + 穹顶小屋 + 钟面 + 风机塔（静态装饰，合并成少量 Mesh）
+        // 塔基底座（几块大搪瓷箱）+ 穹顶小屋 + 风机塔：静态装饰，合并成少量 Mesh
         const brass = new GeometryBuilder();
-        const cream = new GeometryBuilder();
-        const ink = new GeometryBuilder();
-        const pile: PileEnamel = { cream, teal: new GeometryBuilder(), coral: new GeometryBuilder() };
-        // 机器山用更暗的背景黄铜、件数压到原来的三成：它是布景，不能和可拿的零件一样亮
+        const pile: PileEnamel = { cream: new GeometryBuilder(), teal: new GeometryBuilder(), coral: new GeometryBuilder() };
         const dim = new GeometryBuilder();
-        machinePile(dim, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0, 34);
-        // 穹顶小屋坐在机器山左侧，钟面嵌在机器山正面
+        machinePile(dim, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0);
+        // 穹顶小屋坐在塔基左侧
         const housePos = v(-1.55, GRASS_TOP_Y, -0.1); const houseRot = v(0, 35, 0);
         brass.begin(housePos, houseRot); pile.teal.begin(housePos, houseRot);
         house(brass, pile.teal, 0.5);
         brass.end(); pile.teal.end();
-        const clockPos = v(0.75, GRASS_TOP_Y + 0.95, TOWER_CENTER.z + 1.35);
-        brass.begin(clockPos); cream.begin(clockPos); ink.begin(clockPos);
-        clock(brass, cream, ink, 0.48);
-        brass.end(); cream.end(); ink.end();
         latticeTower(brass, TOWER_HEIGHT, 0.95, 0.42);
-        this.addMeshNode(island, '机器山-黄铜', dim.build(), lib.brassDim(2));
-        this.addMeshNode(island, '机器山-黄铜', brass.build(), lib.brass(2));
-        this.addMeshNode(island, '机器山-奶油', cream.build(), lib.enamel(ENAMEL.cream));
-        this.addMeshNode(island, '机器山-青', pile.teal.build(), lib.enamel(ENAMEL.teal));
-        this.addMeshNode(island, '机器山-珊瑚', pile.coral.build(), lib.enamel(ENAMEL.coral));
-        this.addMeshNode(island, '钟面指针', ink.build(), lib.flat(ENAMEL.ink));
+        this.addMeshNode(island, '塔基底座-黄铜', dim.build(), lib.brassDim(2));
+        this.addMeshNode(island, '风机塔', brass.build(), lib.brass(2));
+        this.addMeshNode(island, '塔基底座-奶油', pile.cream.build(), lib.enamel(ENAMEL.cream));
+        this.addMeshNode(island, '塔基底座-青', pile.teal.build(), lib.enamel(ENAMEL.teal));
+        this.addMeshNode(island, '塔基底座-珊瑚', pile.coral.build(), lib.enamel(ENAMEL.coral));
         // 叶轮：单独节点，运行时旋转
         this.rotorNode = new Node('叶轮');
         this.rotorNode.layer = Layers.Enum.DEFAULT;
@@ -448,17 +433,6 @@ export class GameBootstrap extends Component {
         rotor(rb, re, 2.1);
         this.addMeshNode(this.rotorNode, '叶轮-黄铜', rb.build(), lib.brass(1));
         this.addMeshNode(this.rotorNode, '叶轮-帆', re.build(), lib.enamel(ENAMEL.cream));
-        // 青色磁力光带：两段弧环绕岛体，运行时反向旋转
-        const glow = lib.glow(CYAN, 1.6);
-        for (const [radius, y, arc, start] of [[ISLAND_RADIUS + 0.55, 1.3, 2.4, 20], [ISLAND_RADIUS + 1.05, 2.6, 1.9, 200]] as const) {
-            const node = new Node('磁力光带');
-            node.layer = Layers.Enum.DEFAULT;
-            node.setParent(island);
-            node.setRotationFromEuler(0, start, 8);
-            this.addMeshNode(node, '环', buildSwirl(radius, 0.035, arc), glow, false);
-            node.active = false;
-            this.swirls.push(node);
-        }
     }
 
     // ---------- 零件 / 接口 / 连接标记 ----------
