@@ -1,6 +1,6 @@
 // 模型套件：按设计稿的建模语言，用基本体拼出黄铜格构、齿轮、铆钉搪瓷板、管道、钟面、
 // 格构风机塔与叶轮。全部用 GeometryBuilder 的变换栈拼装，再按材质合并成少量 Mesh。
-import { Material, Mesh, MeshRenderer, Node, Vec3, primitives } from 'cc';
+import { Material, Mesh, MeshRenderer, Node, Quat, Vec3, primitives } from 'cc';
 
 type IGeometry = primitives.IGeometry;
 import { GeometryBuilder } from './geo-builder';
@@ -93,48 +93,74 @@ export function house(brass: GeometryBuilder, enamel: GeometryBuilder, radius: n
 }
 
 /** 格构风机塔：四根渐收塔腿 + 水平撑 + 隔层斜撑 + 顶部平台，底在 y=0。返回顶部平台高度。 */
+/** 在两点之间立一根截面为 t×t 的方杆：由两点直接求朝向，不靠手算欧拉角。 */
+function strut(b: GeometryBuilder, from: Vec3, to: Vec3, t: number): void {
+    const dir = Vec3.subtract(new Vec3(), to, from);
+    const len = dir.length();
+    if (len < 1e-4) return;
+    const q = Quat.rotationTo(new Quat(), new Vec3(1, 0, 0), Vec3.normalize(dir, dir));
+    const euler = new Vec3(); q.getEulerAngles(euler);
+    const mid = new Vec3(); Vec3.lerp(mid, from, to, 0.5);
+    b.add({ geometry: box(len, t, t), position: mid, rotation: euler });
+}
+
+const TOWER_CORNERS: ReadonlyArray<readonly [number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/**
+ * 格构风机塔：四根收分立柱 + 每层一圈横撑 + 前后面各两道交叉斜撑 + 顶部平台护栏。
+ * 线条刻意压少：塔架只做背景，不能和可拆的格构梁混在一起。
+ */
 export function latticeTower(b: GeometryBuilder, height: number, baseHalf: number, topHalf: number): number {
-    const levels = 5;
-    for (let i = 0; i < levels; i += 1) {
-        const y0 = (height * i) / levels; const y1 = (height * (i + 1)) / levels;
-        const h0 = baseHalf + (topHalf - baseHalf) * (i / levels);
-        const h1 = baseHalf + (topHalf - baseHalf) * ((i + 1) / levels);
-        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-            const len = Math.hypot(h1 - h0, y1 - y0, h1 - h0);
-            const mid = v(sx * (h0 + h1) / 2, (y0 + y1) / 2, sz * (h0 + h1) / 2);
-            const yaw = Math.atan2(sz * (h1 - h0), sx * (h1 - h0)) * 180 / Math.PI;
-            const pitch = Math.acos((y1 - y0) / len) * 180 / Math.PI;
-            b.add({ geometry: box(len, 0.075, 0.075), position: mid, rotation: v(0, -yaw, pitch - 90) });
-        }
-        // 水平撑
-        b.add({ geometry: box(h1 * 2, 0.045, 0.045), position: v(0, y1, -h1) });
-        b.add({ geometry: box(h1 * 2, 0.045, 0.045), position: v(0, y1, h1) });
-        b.add({ geometry: box(0.045, 0.045, h1 * 2), position: v(-h1, y1, 0) });
-        b.add({ geometry: box(0.045, 0.045, h1 * 2), position: v(h1, y1, 0) });
-        // 斜撑：隔层才加，塔架线条太多会和可拆的梁混在一起
+    const levels = 4;
+    const halfAt = (y: number): number => baseHalf + (topHalf - baseHalf) * (y / height);
+    // 四根立柱：底粗顶细，向内收分
+    for (const [sx, sz] of TOWER_CORNERS) {
+        strut(b, v(sx * baseHalf, 0, sz * baseHalf), v(sx * topHalf, height, sz * topHalf), 0.09);
+        // 柱脚小方墩
+        b.add({ geometry: box(0.2, 0.14, 0.2), position: v(sx * baseHalf, 0.07, sz * baseHalf) });
+    }
+    for (let i = 1; i <= levels; i += 1) {
+        const y = (height * i) / levels; const h = halfAt(y);
+        // 每层一圈横撑
+        strut(b, v(-h, y, -h), v(h, y, -h), 0.05);
+        strut(b, v(-h, y, h), v(h, y, h), 0.05);
+        strut(b, v(-h, y, -h), v(-h, y, h), 0.05);
+        strut(b, v(h, y, -h), v(h, y, h), 0.05);
+        // 交叉斜撑只放在前后两面，隔层出现
         if (i % 2 === 0) {
-            const dl = Math.hypot(h0 + h1, y1 - y0);
-            const dAng = Math.atan2(y1 - y0, h0 + h1) * 180 / Math.PI;
-            b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, -(h0 + h1) / 2), rotation: v(0, 0, dAng) });
-            b.add({ geometry: box(dl, 0.035, 0.035), position: v(0, (y0 + y1) / 2, (h0 + h1) / 2), rotation: v(0, 0, -dAng) });
-            b.add({ geometry: box(dl, 0.035, 0.035), position: v(-(h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(dAng, 0, 0) });
-            b.add({ geometry: box(dl, 0.035, 0.035), position: v((h0 + h1) / 2, (y0 + y1) / 2, 0), rotation: v(-dAng, 0, 0) });
+            const y0 = (height * (i - 1)) / levels; const h0 = halfAt(y0);
+            for (const sz of [-1, 1]) {
+                strut(b, v(-h0, y0, sz * h0), v(h, y, sz * h), 0.04);
+                strut(b, v(h0, y0, sz * h0), v(-h, y, sz * h), 0.04);
+            }
         }
     }
-    b.add({ geometry: cyl(topHalf * 1.6, topHalf * 1.6, 0.12, 24), position: v(0, height, 0) });
-    b.add({ geometry: cyl(0.16, 0.22, 0.5, 12), position: v(0, height + 0.3, 0) });
+    // 顶部平台 + 护栏
+    b.add({ geometry: cyl(topHalf * 1.5, topHalf * 1.5, 0.12, 32), position: v(0, height, 0) });
+    b.add({ geometry: torus(topHalf * 1.45, 0.035), position: v(0, height + 0.34, 0) });
+    for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        b.add({ geometry: box(0.035, 0.3, 0.035), position: v(Math.cos(a) * topHalf * 1.45, height + 0.19, Math.sin(a) * topHalf * 1.45) });
+    }
+    b.add({ geometry: cyl(0.16, 0.22, 0.5, 14), position: v(0, height + 0.3, 0) });
     return height;
 }
 
-/** 风机叶轮：轮毂 + 四片奶油帆叶（黄铜边框），面朝 +Z，中心在原点。 */
 export function rotor(brass: GeometryBuilder, enamel: GeometryBuilder, sailLen: number): void {
+    // 轮毂：轴筒 + 两圈装饰环 + 中心帽
     brass.add({ geometry: cyl(0.32, 0.32, 0.36, 20), rotation: v(90, 0, 0) });
+    brass.add({ geometry: torus(0.4, 0.05), position: v(0, 0, 0.1) });
+    brass.add({ geometry: torus(0.5, 0.03), position: v(0, 0, 0.06) });
+    brass.add({ geometry: primitives.sphere(0.17, { segments: 14 }), position: v(0, 0, 0.24), scale: v(1, 1, 0.55) });
     const sw = sailLen * 0.3;
     for (let i = 0; i < 4; i += 1) {
         brass.begin(v(0, 0, 0.08), v(0, 0, i * 90));
         brass.add({ geometry: box(sailLen * 0.8, 0.05, 0.05), position: v(sailLen * 0.56, sw / 2, 0) });
         brass.add({ geometry: box(sailLen * 0.8, 0.05, 0.05), position: v(sailLen * 0.56, -sw / 2, 0) });
         brass.add({ geometry: box(0.05, sw, 0.05), position: v(sailLen * 0.96, 0, 0) });
+        // 每片帆叶一根横撑 + 端角小铆钉
+        brass.add({ geometry: box(0.04, sw, 0.04), position: v(sailLen * 0.62, 0, 0) });
+        for (const sy of [-1, 1]) brass.add({ geometry: primitives.sphere(0.045, { segments: 8 }), position: v(sailLen * 0.2, sy * sw / 2, 0.03) });
         brass.end();
         enamel.begin(v(0, 0, 0.04), v(0, 0, i * 90));
         enamel.add({ geometry: box(sailLen * 0.72, sw * 0.9, 0.02), position: v(sailLen * 0.56, 0, 0) });

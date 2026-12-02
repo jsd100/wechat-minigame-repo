@@ -25,8 +25,8 @@ import { GeometryBuilder } from './visual/geo-builder';
 type IGeometry = primitives.IGeometry;
 import { CYAN, ENAMEL, loadMaterials, makeMaterial, makeSkyTexture } from './visual/material-lib';
 import type { MaterialLibrary } from './visual/material-lib';
-import { ISLAND_RADIUS, TOWER_HEIGHT, enamelPanel, gear, house, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
-import { GRASS_TOP_Y, buildFlowers, buildIslandTop, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
+import { ISLAND_RADIUS, TOWER_HEIGHT, enamelPanel, gear, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
+import { GRASS_TOP_Y, buildGrassEdge, buildIslandTop, buildRimRivets, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
 import type { PileEnamel } from './visual/island-kit';
 import { GoalProp } from './visual/goal-prop';
 
@@ -368,7 +368,7 @@ export class GameBootstrap extends Component {
             light.illuminance = 75000;
             light.shadowEnabled = true;
             light.shadowPcf = 2; // Shadows.PCFType.SOFT
-            light.shadowDistance = 40;
+            light.shadowDistance = 18; // 收紧阴影范围，影子更清晰
             light.shadowBias = 0.0005;
         }
         const ambient = scene.globals.ambient;
@@ -402,24 +402,20 @@ export class GameBootstrap extends Component {
         this.addMeshNode(island, '岩石底', buildRockBase(), lib.rock());
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS;
-        this.addMeshNode(island, '草丛', buildTufts(90, offBridge), lib.tuft(), false);
-        this.addMeshNode(island, '小花', buildFlowers(20, offBridge), lib.flat([1, 1, 1, 1]), false);
+        this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.grass(), false);
+        this.addMeshNode(island, '草丛', buildTufts(28, offBridge), lib.tuft(), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
         this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
-        // 塔基底座（几块大搪瓷箱）+ 穹顶小屋 + 风机塔：静态装饰，合并成少量 Mesh
+        this.addMeshNode(island, '岛缘铆钉', buildRimRivets(), lib.brass(1), false);
+        // 塔基底座（三块大搪瓷箱）+ 风机塔：静态装饰，合并成少量 Mesh
         const brass = new GeometryBuilder();
         const pile: PileEnamel = { cream: new GeometryBuilder(), teal: new GeometryBuilder(), coral: new GeometryBuilder() };
         const dim = new GeometryBuilder();
         machinePile(dim, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0);
-        // 穹顶小屋坐在塔基左侧
-        const housePos = v(-1.55, GRASS_TOP_Y, -0.1); const houseRot = v(0, 35, 0);
-        brass.begin(housePos, houseRot); pile.teal.begin(housePos, houseRot);
-        house(brass, pile.teal, 0.5);
-        brass.end(); pile.teal.end();
-        latticeTower(brass, TOWER_HEIGHT, 0.95, 0.42);
-        this.addMeshNode(island, '塔基底座-黄铜', dim.build(), lib.brassDim(2));
+        latticeTower(brass, TOWER_HEIGHT, 0.68, 0.42); // 塔脚收窄：立柱不再斜插到前沿的接口上
+        this.addMeshNode(island, '塔基底座-黄铜', dim.build(), lib.brass(2));
         this.addMeshNode(island, '风机塔', brass.build(), lib.brass(2));
         this.addMeshNode(island, '塔基底座-奶油', pile.cream.build(), lib.enamel(ENAMEL.cream));
         this.addMeshNode(island, '塔基底座-青', pile.teal.build(), lib.enamel(ENAMEL.teal));
@@ -510,6 +506,10 @@ export class GameBootstrap extends Component {
         this.padMaterials.set(socketId, material);
         const ring = new GeometryBuilder();
         ring.add({ geometry: primitiveTorus(0.42, 0.06) });
+        // 环内一层薄薄的青色底片：读成“嵌在地面的插座”，而不是一个悬空的线圈
+        const disc = new GeometryBuilder();
+        disc.add({ geometry: primitiveCyl(0.2, 0.2, 0.02, 28), position: v(0, 0.045, 0) });
+        this.addMeshNode(pad, '底片', disc.build(), material, false);
         const ringNode = this.addMeshNode(pad, '环', ring.build(), material, false).node;
         ringNode.setPosition(0, 0.07, 0);
         this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2]));

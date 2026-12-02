@@ -59,9 +59,10 @@ export class GoalProp extends Component {
             const inner = side < 0 ? minX - gapHalf : maxX + gapHalf;
             const cx = inner + side * slabLength / 2;
             deck.add({ geometry: box(slabLength, 0.2, 0.9), position: v(cx, GRASS_TOP_Y + 0.1, z) });
-            for (const sz of [-1, 1]) {
-                rail.add({ geometry: box(slabLength, 0.1, 0.06), position: v(cx, DECK_TOP + 0.05, z + sz * 0.42) });
-                rail.add({ geometry: cyl(0.09, 0.11, 0.3, 10), position: v(inner - side * 0.08, GRASS_TOP_Y - 0.02, z + sz * 0.36) });
+            for (const sz of [-1, 1]) rail.add({ geometry: box(slabLength, 0.1, 0.06), position: v(cx, DECK_TOP + 0.05, z + sz * 0.42) });
+            // 桥面板四角铆钉
+            for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+                rail.add({ geometry: sph(0.04), position: v(cx + sx * (slabLength / 2 - 0.1), DECK_TOP + 0.01, z + sz * 0.34) });
             }
         }
         attachMesh(root, deck.build(), lib.enamel(ENAMEL.cream), false);

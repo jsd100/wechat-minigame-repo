@@ -19,11 +19,30 @@ export function buildIslandTop(): Mesh {
 export function buildRockBase(): Mesh {
     const b = new GeometryBuilder();
     b.add({ geometry: cyl(ISLAND_RADIUS * 0.98, ISLAND_RADIUS * 0.10, 2.8, 40), position: v(0, -1.6, 0) });
+    // 少量大鼓包：岩体读成几整块，而不是一堆碎块
     const rnd = seededRandom(7);
-    for (let i = 0; i < 16; i += 1) {
-        const a = rnd() * Math.PI * 2; const t = rnd();
-        const r = ISLAND_RADIUS * (0.92 - t * 0.72);
-        b.add({ geometry: sph(0.3 + rnd() * 0.32, 8), position: v(Math.cos(a) * r, -0.4 - t * 2.0, Math.sin(a) * r), scale: v(1, 0.75, 1) });
+    for (let i = 0; i < 7; i += 1) {
+        const a = (i / 7) * Math.PI * 2 + rnd() * 0.4; const t = rnd();
+        const r = ISLAND_RADIUS * (0.86 - t * 0.6);
+        b.add({ geometry: sph(0.5 + rnd() * 0.3, 14), position: v(Math.cos(a) * r, -0.5 - t * 1.8, Math.sin(a) * r), scale: v(1.15, 0.7, 1.15) });
+    }
+    return b.build();
+}
+
+/** 草顶边缘的圆角：一圈草色圆环包住草顶与岩石的交界，避免生硬的直角切面。 */
+export function buildGrassEdge(): Mesh {
+    const b = new GeometryBuilder();
+    b.add({ geometry: primitives.torus(ISLAND_RADIUS - 0.04, 0.14, { radialSegments: 10, tubularSegments: 72 }), position: v(0, GRASS_TOP_Y - 0.13, 0) });
+    return b.build();
+}
+
+/** 黄铜岛缘上的等距铆钉。 */
+export function buildRimRivets(): Mesh {
+    const b = new GeometryBuilder();
+    const count = 56;
+    for (let i = 0; i < count; i += 1) {
+        const a = (i / count) * Math.PI * 2;
+        b.add({ geometry: sph(0.055, 8), position: v(Math.cos(a) * ISLAND_RADIUS * 0.985, GRASS_TOP_Y + 0.03, Math.sin(a) * ISLAND_RADIUS * 0.985) });
     }
     return b.build();
 }
@@ -65,19 +84,19 @@ export interface PileEnamel { cream: GeometryBuilder; teal: GeometryBuilder; cor
  * 塔基底座：几块大搪瓷箱围在风机塔脚下，让塔有东西可站。
  * 只放箱体，不放齿轮、管道等小件——小件堆多了会盖住可操作的零件。
  */
+/** 塔基：三块搪瓷箱围住塔脚，亮黄铜包边 + 三色搪瓷面，是风机塔的“底座”，不再堆零件。 */
 export function machinePile(brass: GeometryBuilder, enamel: PileEnamel, center: Vec3, radius: number): void {
-    const rnd = seededRandom(5);
     const enamels = [enamel.cream, enamel.teal, enamel.coral];
-    for (let i = 0; i < 5; i += 1) {
-        const a = (i / 5) * Math.PI * 2 + 0.4; const r = radius * 0.42;
-        const w = 0.95 + rnd() * 0.3; const h = 0.55 + rnd() * 0.3; const d = 0.8 + rnd() * 0.3;
-        const x = center.x + Math.cos(a) * r; const z = center.z + Math.sin(a) * r * 0.8 - 0.2; const y = center.y + h / 2;
-        brass.begin(v(x, y, z), v(0, rnd() * 180, 0));
-        brass.add({ geometry: box(w + 0.08, h + 0.08, d + 0.08) });
+    for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2 + 0.9; const r = radius * 0.3;
+        const w = 0.9; const h = 0.42; const d = 0.7;
+        const x = center.x + Math.cos(a) * r; const z = center.z + Math.sin(a) * r; const y = center.y + h / 2;
+        const yaw = (a * 180) / Math.PI + 90;
+        brass.begin(v(x, y, z), v(0, yaw, 0));
+        brass.add({ geometry: box(w + 0.07, h + 0.07, d + 0.07) });
         brass.end();
-        const eb = enamels[i % 3];
-        eb.begin(v(x, y, z));
-        eb.add({ geometry: box(w, h, d + 0.12) });
-        eb.end();
+        enamels[i].begin(v(x, y, z), v(0, yaw, 0));
+        enamels[i].add({ geometry: box(w - 0.02, h - 0.02, d + 0.06) });
+        enamels[i].end();
     }
 }

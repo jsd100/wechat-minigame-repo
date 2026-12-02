@@ -101,7 +101,7 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         brass: (t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : `brass:${t}`, () => {
             const m = makeMaterial(standard, brass ? { USE_ALBEDO_MAP: true } : {});
             // 无环境反射贴图时金属度 1.0 会渲染成黑色，改为“亮黄铜漆面”：低金属度 + 暖色高光
-            m.setProperty('roughness', 0.38);
+            m.setProperty('roughness', 0.28);
             m.setProperty('metallic', 0.25);
             m.setProperty('specularIntensity', 1.0);
             m.setProperty('mainColor', new Vec4(0.95, 0.86, 0.64, 1));
@@ -129,7 +129,7 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             const m = makeMaterial(standard, grass ? { USE_ALBEDO_MAP: true } : {});
             m.setProperty('roughness', 0.95);
             m.setProperty('metallic', 0);
-            if (grass) { m.setProperty('mainTexture', grass); setTiling(m, 6); }
+            if (grass) { m.setProperty('mainTexture', grass); setTiling(m, 1); } // 只铺一次：贴图不是无缝的，平铺多次会在草地上留下方格接缝
             else m.setProperty('mainColor', new Vec4(0.46, 0.74, 0.30, 1));
             return m;
         }),
