@@ -1,5 +1,6 @@
 // HUD：程序化 2D 界面（无图片资源）。参考纪念碑谷的“界面让位给场景”：
-// 常驻元素只有顶部一行目标 + 一行进度、底部一个大“启动”和一个小“撤销”、角落一个“重开”；
+// 常驻元素只有顶部一行目标 + 一行进度、底部一个“撤销”、角落一个“重开”；
+// 装入即判定，没有“启动”按钮。
 // 关卡开场用章节卡代替常驻标题；分步提示只有一行，只在教学关出现。
 // 所有可点区域登记在 interactive 中，供 InputRouter 判定“这次触摸落在 UI 上，不进游戏手势”。
 import { _decorator, Camera, Canvas, Color, Component, Graphics, Label, Layers, Node, tween, Tween, UIOpacity, UITransform, Vec2, Vec3, view, Widget } from 'cc';
@@ -12,7 +13,6 @@ export interface HudCallbacks {
     onUndo(): void;
     onReset(): void;
     onToggleMode(): void;
-    onActivate(): void;
     onNextLevel(): void;
 }
 
@@ -35,8 +35,6 @@ export class HudController extends Component {
     private modeButton: Node | null = null;
     private modeLabel: Label | null = null;
     private undoButton: Node | null = null;
-    private activateButton: Node | null = null;
-    private activateLabel: Label | null = null;
     private introNode: Node | null = null;
     private introProxy: UIOpacity | null = null;
     private resultRoot: Node | null = null;
@@ -91,14 +89,10 @@ export class HudController extends Component {
         const reset = this.button('重开', CREAM, INK, () => this.callbacks?.onReset(), 112, 60, 22);
         this.pin(reset.node, { top: 196, left: 28 });
 
-        // 底部：小“撤销” + 大“启动”
-        const undo = this.button('撤销', CREAM, INK, () => this.callbacks?.onUndo(), 128, 76, 26);
+        // 底部：只留一个“撤销”。装入即判定，不再需要“启动”
+        const undo = this.button('撤销', CREAM, INK, () => this.callbacks?.onUndo(), 148, 76, 26);
         this.undoButton = undo.node;
-        this.pin(undo.node, { bottom: 104, centerX: true, offsetX: -196 });
-        const activate = this.button('启动', CORAL, '#fffaf0', () => this.callbacks?.onActivate(), 236, 96, 34);
-        this.activateButton = activate.node;
-        this.activateLabel = activate.label;
-        this.pin(activate.node, { bottom: 96, centerX: true, offsetX: 56 });
+        this.pin(undo.node, { bottom: 104, centerX: true });
 
         // 磁极切换：默认隐藏，只在需要排斥操作的关卡由 LevelController 打开
         const mode = this.button('磁极：吸引', TEAL, '#fffaf0', () => this.callbacks?.onToggleMode(), 168, 68, 24);
@@ -108,13 +102,13 @@ export class HudController extends Component {
         this.pin(mode.node, { top: 274, left: 28 });
         mode.node.active = false;
 
-        // 分步提示：一行，带描边，位于底部按钮上方
-        this.hintLabel = this.label('', 26, '#fffaf0', 'bold');
+        // 分步提示：一行，深色字 + 奶油描边，压在海面/草地或浅色底上都读得清
+        this.hintLabel = this.label('', 28, INK, 'bold');
         this.hintLabel.enableOutline = true;
-        this.hintLabel.outlineColor = Color.fromHEX(new Color(), INK);
-        this.hintLabel.outlineWidth = 3;
+        this.hintLabel.outlineColor = Color.fromHEX(new Color(), CREAM);
+        this.hintLabel.outlineWidth = 4;
         this.hintNode = this.hintLabel.node;
-        this.pin(this.hintNode, { bottom: 224, centerX: true });
+        this.pin(this.hintNode, { bottom: 268, centerX: true });
 
         // 开场章节卡：章号 + 关卡名，停留片刻后淡出
         this.introNode = new Node('章节卡');
@@ -257,7 +251,7 @@ export class HudController extends Component {
     }
 
     private buildBeacon(connectionId: string): Node {
-        const size = 150;
+        const size = 104;
         const node = new Node(`拆解标记-${connectionId}`);
         node.layer = this.node.layer;
         node.setParent(this.node);
@@ -270,30 +264,30 @@ export class HudController extends Component {
         const rg = ring.addComponent(Graphics) as Graphics;
         rg.strokeColor = new Color(255, 250, 240, 235);
         rg.lineWidth = 4;
-        rg.circle(0, 0, 30);
+        rg.circle(0, 0, 36);
         rg.stroke();
         tween(ring).repeatForever(
             tween(ring).to(0.8, { scale: new Vec3(1.22, 1.22, 1) }, { easing: 'sineInOut' })
                 .to(0.8, { scale: new Vec3(1, 1, 1) }, { easing: 'sineInOut' }),
         ).start();
-        // 主体：珊瑚红圆点 + 白色十字（螺栓头）
+        // 主体：珊瑚红圆点 + 白色十字（螺栓头）。直径比上一版大一圈，真机上看得清
         const dot = new Node('dot');
         dot.layer = this.node.layer;
         dot.setParent(node);
         const dg = dot.addComponent(Graphics) as Graphics;
         dg.fillColor = Color.fromHEX(new Color(), CORAL);
-        dg.circle(0, 0, 20);
+        dg.circle(0, 0, 24);
         dg.fill();
         dg.strokeColor = new Color(255, 250, 240, 255);
         dg.lineWidth = 3;
         dg.stroke();
         dg.strokeColor = new Color(255, 250, 240, 230);
         dg.lineWidth = 4;
-        dg.moveTo(-9, 0); dg.lineTo(9, 0); dg.moveTo(0, -9); dg.lineTo(0, 9);
+        dg.moveTo(-11, 0); dg.lineTo(11, 0); dg.moveTo(0, -11); dg.lineTo(0, 11);
         dg.stroke();
-        node.on(Node.EventType.TOUCH_END, () => this.callbacks?.onTapConnection(connectionId), this);
-        this.interactive.push(node);
-        if (this.busy) node.pauseSystemEvents(true);
+        // 标记节点是纯视觉的（不挂触摸事件）。不要再对它 pause/resumeSystemEvents：
+        // 恢复事件会把节点重新登记进 UI 命中队列，之后落在标记范围内的点击会被吞掉，
+        // 表现为“第一次点得中、拆完一件后另一颗标记点不动”。
         return node;
     }
 
@@ -321,22 +315,6 @@ export class HudController extends Component {
         node.getComponent(Graphics)!.clear();
         this.redrawCream(node, enabled ? 1 : 0.45);
         if (enabled) node.resumeSystemEvents(true); else node.pauseSystemEvents(true);
-    }
-
-    /** 启动按钮：目标齐备时点亮并轻微呼吸，否则保持实色但不提示。 */
-    setActivateReady(ready: boolean): void {
-        const node = this.activateButton;
-        if (!node) return;
-        Tween.stopAllByTarget(node);
-        if (ready) {
-            node.setScale(1.06, 1.06, 1);
-            tween(node).repeatForever(
-                tween(node).to(0.6, { scale: new Vec3(1, 1, 1) }, { easing: 'sineInOut' })
-                    .to(0.6, { scale: new Vec3(1.06, 1.06, 1.06) }, { easing: 'sineInOut' }),
-            ).start();
-        } else {
-            node.setScale(1, 1, 1);
-        }
     }
 
     /** 开场章节卡：显示约 1.8 秒后淡出。 */
@@ -374,7 +352,7 @@ export class HudController extends Component {
     /** busy（动画/演出中）时暂停按钮响应，避免重复触发；按钮外观保持不变。 */
     setBusy(busy: boolean): void {
         this.busy = busy;
-        for (const node of this.interactive.concat(Array.from(this.beacons.values()))) {
+        for (const node of this.interactive) {
             if (busy) node.pauseSystemEvents(true);
             else node.resumeSystemEvents(true);
         }

@@ -95,10 +95,11 @@ function layoutLevel(level: LevelData): LevelLayout {
             if (p.kind === 'beam') {
                 parts[p.id] = [host[0] + 1.6 * Math.sin(angle) * LAYOUT_X_SCALE, GRASS_TOP_Y + 1.6 + index * 0.9, host[2] + 1.6 * Math.cos(angle)];
             } else {
+                // 搪瓷外壳贴着塔身：原来放在塔前 2.1 米处，悬在半空读成“漂浮的板子”
                 parts[p.id] = [
-                    TOWER_CENTER.x + 2.1 * Math.sin(angle) * LAYOUT_X_SCALE,
-                    GRASS_TOP_Y + 3.1 + (index % 2) * 0.9,
-                    TOWER_CENTER.z + 2.1 * Math.cos(angle),
+                    TOWER_CENTER.x + 0.98 * Math.sin(angle) * LAYOUT_X_SCALE,
+                    GRASS_TOP_Y + 2.65 + (index % 2) * 0.75,
+                    TOWER_CENTER.z + 0.98 * Math.cos(angle),
                 ];
             }
             placed.add(p.id);
@@ -161,6 +162,7 @@ export class GameBootstrap extends Component {
     private generated: Node[] = [];
     private lib: MaterialLibrary | null = null;
     private rig: CameraRig | null = null;
+    private router: InputRouter | null = null;
     private camera: Camera | null = null;
     private controller: LevelController | null = null;
     private hud: HudController | null = null;
@@ -183,7 +185,6 @@ export class GameBootstrap extends Component {
             onUndo: () => this.controller?.undoLast(),
             onReset: () => this.controller?.resetLevel(),
             onToggleMode: () => this.controller?.toggleMode(),
-            onActivate: () => this.controller?.activate(),
             onNextLevel: () => this.nextLevel(),
         });
         this.setupInput();
@@ -199,6 +200,12 @@ export class GameBootstrap extends Component {
             camera: this.node.scene.getChildByName('Main Camera')?.getComponent(Camera) ?? null,
             views: this.views,
             markers: this.markers,
+            // 调试：按物理像素坐标查询命中结果，用于排查“点了没反应”
+            pickAt: (x: number, y: number) => {
+                const picked = (this.router as unknown as { pick: (x: number, y: number) => { target: { id: string } | null; kind: string } }).pick(x, y);
+                return picked.target ? { id: picked.target.id, kind: picked.kind } : { id: null, kind: picked.kind };
+            },
+            lastTouch: () => this.router?.debugLast ?? null,
         };
     }
 
@@ -267,18 +274,22 @@ export class GameBootstrap extends Component {
             this.buildPart(part, index, position, layout.anchors.has(part.id));
         });
         for (const socket of level.sockets) this.buildSocketPad(socket, layout.sockets[socket.id]);
+        this.buildDropHalo();
         if (this.goal && this.lib) {
             const propRoot = this.goal.configure(level, this.lib, this.socketPositions, this.node);
             this.generated.push(propRoot);
         }
         this.setMagnetActive(Object.values(state.status).some((st) => st === 'detached' || st === 'carried'));
+        const markerParts = new Set<string>();
         for (const conn of level.connections) {
             if (!conn.detachable || state.detachedConnections.includes(conn.id)) continue;
-            // 标记放在连接线靠近非锚定端的一侧，避免落在锚定机体内部被遮住
-            const [pa, pb] = layout.anchors.has(conn.a) ? [conn.a, conn.b] : [conn.b, conn.a];
-            const a = this.endpointPosition(pa, layout);
-            const b = this.endpointPosition(pb, layout);
-            this.buildConnectionMarker(conn.id, a.lerp(b, 0.8).add3f(0, 0.1, 0));
+            // 标记长在“要拆走的那个零件”上，而不是连接线的中点上：
+            // 塔身上多个接口挨得很近时，长在零件上的红点不会挤成一团，玩家也能一眼看出点的是哪件。
+            const partId = layout.anchors.has(conn.a) ? conn.b : conn.a;
+            if (markerParts.has(partId)) continue; // 一个零件有多条可拆连接时，只保留一颗
+            markerParts.add(partId);
+            const p = layout.parts[partId];
+            this.buildConnectionMarker(conn.id, new Vec3(p[0], p[1] + 0.36, p[2]));
         }
         // 状态同步：detached/carried 抬起并亮辉光，repelled 变暗
         for (const [id, view] of this.views) {
@@ -326,11 +337,6 @@ export class GameBootstrap extends Component {
         this.socketPositions.clear();
         this.padMaterials.clear();
         if (this.rig) { this.rig.destroy(); this.rig = null; }
-    }
-
-    private endpointPosition(ref: string, layout: LevelLayout): Vec3 {
-        const p = ref === 'world' ? layout.world : layout.parts[ref];
-        return new Vec3(p[0], p[1], p[2]);
     }
 
     private track<T extends Node>(node: T): T {
@@ -399,7 +405,7 @@ export class GameBootstrap extends Component {
         island.layer = Layers.Enum.DEFAULT;
         island.setParent(this.node);
         this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
-        this.addMeshNode(island, '岩石底', buildRockBase(), lib.rock());
+        this.addMeshNode(island, '岩石底', buildRockBase(), lib.stone());
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS;
         this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.grass(), false);
@@ -488,6 +494,23 @@ export class GameBootstrap extends Component {
         this.views.set(part.id, view);
     }
 
+    /**
+     * 落点光环：拖动零件时，在“零件自身高度”的最近接口处亮一个大圆环。
+     * 接口在地面、零件在空中，玩家看不清脚下的落点；把环提到同一高度就能直接对上。
+     */
+    private buildDropHalo(): void {
+        const lib = this.lib;
+        if (!lib) return;
+        const halo = this.track(new Node('落点光环'));
+        halo.layer = Layers.Enum.DEFAULT;
+        halo.setParent(this.node);
+        const g = new GeometryBuilder();
+        g.add({ geometry: primitiveTorus(0.5, 0.05) });
+        this.addMeshNode(halo, '环', g.build(), lib.glow(CYAN, 1.0), false);
+        halo.active = false;
+        this.preview?.bindHalo(halo);
+    }
+
     private buildSocketPad(socket: LevelData['sockets'][number], position: V3): void {
         const socketId = socket.id;
         const pad = this.track(new Node(`接口-${socketId}`));
@@ -502,7 +525,7 @@ export class GameBootstrap extends Component {
         // 不能放东西的接口（电源起点/终点）只是黄铜座，不做青色圆环，避免被当成可安装位置
         if (socket.accepts.length === 0) { this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2])); return; }
         // 待机时圆环很暗：拖动零件时才亮起放大，平时不和其它东西抢视线
-        const material = lib.glow(CYAN, 0.35);
+        const material = lib.glow(CYAN, 0.22);
         this.padMaterials.set(socketId, material);
         const ring = new GeometryBuilder();
         ring.add({ geometry: primitiveTorus(0.42, 0.06) });
@@ -538,7 +561,7 @@ export class GameBootstrap extends Component {
         rig.bind(cameraNode, camera);
         // 构图按设计稿：岛体落在画面下 1/3，塔身占据中上部，上方留白给天空
         // 取景：叶轮顶端落在顶部文字下方，岛底落在提示文字上方，断桥一行不被按钮遮挡
-        rig.focus(new Vec3(0, 3.6, 0.5), ISLAND_RADIUS + 0.15, ISLAND_RADIUS + 0.6, 3.3);
+        rig.focus(new Vec3(0, 3.25, 0.5), ISLAND_RADIUS + 0.15, ISLAND_RADIUS + 0.6, 3.3);
         this.rig = rig;
     }
 
@@ -547,6 +570,7 @@ export class GameBootstrap extends Component {
         const camera = cameraNode?.getComponent(Camera);
         if (!camera) throw new Error('相机未就绪');
         const router = this.node.addComponent(InputRouter);
+        this.router = router;
         router.configure({
             camera,
             busy: () => !this.ready || (this.controller?.state?.busy ?? true),
@@ -557,11 +581,12 @@ export class GameBootstrap extends Component {
                 view?.node.getWorldPosition(center);
                 return { id, center, radius: view?.hitRadius ?? 0.6 };
             }),
-            connections: (): HitTarget[] => (this.controller?.detachableNow() ?? []).map((id) => {
+            connections: (): HitTarget[] => (this.controller?.detachableNow() ?? []).flatMap((id) => {
                 const marker = this.markers.get(id);
+                if (!marker) return []; // 同一零件的多个连接只保留一颗标记
                 const center = new Vec3();
-                marker?.node.getWorldPosition(center);
-                return { id, center, radius: marker?.hitRadius ?? 0.4 };
+                marker.node.getWorldPosition(center);
+                return [{ id, center, radius: marker.hitRadius }];
             }),
             blocked: (x, y) => this.hud?.containsPoint(x, y) ?? false,
             callbacks: {

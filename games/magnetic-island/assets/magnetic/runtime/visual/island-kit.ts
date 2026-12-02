@@ -15,16 +15,22 @@ export function buildIslandTop(): Mesh {
     return utils.createMesh(cyl(ISLAND_RADIUS, ISLAND_RADIUS * 0.98, 0.36, 56));
 }
 
-/** 岩石锥底：上宽下尖，表面带不规则鼓包。 */
+/**
+ * 岛底：浅色分层岩板。原来是一团深棕色球拼的锥体，在浅色画面里读成“一堆土”。
+ * 现在改成四层浅米灰岩板、整体只有一米多厚：从 30° 俯视只能看到一圈干净的厚度，
+ * 浮岛像一块有分量的石台，而不是一张纸片，也不会再出现土疙瘩。
+ */
 export function buildRockBase(): Mesh {
     const b = new GeometryBuilder();
-    b.add({ geometry: cyl(ISLAND_RADIUS * 0.98, ISLAND_RADIUS * 0.10, 2.8, 40), position: v(0, -1.6, 0) });
-    // 少量大鼓包：岩体读成几整块，而不是一堆碎块
-    const rnd = seededRandom(7);
-    for (let i = 0; i < 7; i += 1) {
-        const a = (i / 7) * Math.PI * 2 + rnd() * 0.4; const t = rnd();
-        const r = ISLAND_RADIUS * (0.86 - t * 0.6);
-        b.add({ geometry: sph(0.5 + rnd() * 0.3, 14), position: v(Math.cos(a) * r, -0.5 - t * 1.8, Math.sin(a) * r), scale: v(1.15, 0.7, 1.15) });
+    const R = ISLAND_RADIUS;
+    const layers: Array<[number, number, number, number]> = [
+        [0.99, 0.955, 0.28, -0.14],
+        [0.945, 0.885, 0.32, -0.44],
+        [0.875, 0.76, 0.36, -0.78],
+        [0.75, 0.56, 0.40, -1.16],
+    ];
+    for (const [top, bottom, h, y] of layers) {
+        b.add({ geometry: cyl(R * top, R * bottom, h, 48), position: v(0, y, 0) });
     }
     return b.build();
 }

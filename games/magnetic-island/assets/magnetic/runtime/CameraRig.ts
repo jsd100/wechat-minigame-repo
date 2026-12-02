@@ -5,7 +5,8 @@ import { _decorator, Camera, Component, Node, screen, tween, Tween, Vec3 } from 
 
 const { ccclass } = _decorator;
 
-const PITCH_DEG = 24;
+/** 俯仰角：24° 时岛面在屏幕上被压得太扁，抬到 30° 让浮岛摊开、可操作区域更大。 */
+const PITCH_DEG = 30;
 /** 整屏横向滑动对应的旋转角度。 */
 const FULL_SWIPE_DEG = 150;
 /** 快速轻扫时把吸附方向往滑动方向推一下，避免回弹。 */
@@ -59,7 +60,8 @@ export class CameraRig extends Component {
         // 旋转 yaw 后，包围盒在相机右方向上的投影半宽
         const c = Math.abs(Math.cos(yawDeg * DEG2RAD)); const sn = Math.abs(Math.sin(yawDeg * DEG2RAD));
         const projectedHalfW = this.halfW * c + this.halfD * sn;
-        const dHorizontal = (projectedHalfW + 0.3) / Math.tan(hFov / 2);
+        // 留白收紧：整岛不再缩在画面中央一小块，岛面占屏宽约七成
+        const dHorizontal = (projectedHalfW * 0.94 + 0.12) / Math.tan(hFov / 2);
         // 俯视下地面纵深在屏幕上按 sin(pitch) 压缩
         const dVertical = Math.max(this.halfH, this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + 0.9) / Math.tan(vFov / 2);
         return Math.max(dHorizontal, dVertical);

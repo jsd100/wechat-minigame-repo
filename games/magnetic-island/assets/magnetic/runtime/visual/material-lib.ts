@@ -24,6 +24,8 @@ export interface MaterialLibrary {
     enamel(color: [number, number, number, number]): Material;
     grass(): Material;
     rock(): Material;
+    /** 岛底岩层：浅米灰、无贴图的干净石材，和草地/黄铜拉开明度。 */
+    stone(): Material;
     /** 草丛透明贴片（alpha test）。 */
     tuft(): Material;
     /** 自发光（磁力光带 / 插座光环）。 */
@@ -171,6 +173,13 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             m.setProperty('metallic', 0);
             if (rock) { m.setProperty('mainTexture', rock); setTiling(m, 3); }
             else m.setProperty('mainColor', new Vec4(0.55, 0.40, 0.30, 1));
+            return m;
+        }),
+        stone: () => memo('stone', () => {
+            const m = makeMaterial(standard, {});
+            m.setProperty('mainColor', new Vec4(0.82, 0.80, 0.75, 1));
+            m.setProperty('roughness', 0.8);
+            m.setProperty('metallic', 0);
             return m;
         }),
         tuft: () => memo('tuft', () => {

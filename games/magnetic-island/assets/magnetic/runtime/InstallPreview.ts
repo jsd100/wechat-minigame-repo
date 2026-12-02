@@ -11,6 +11,13 @@ export class InstallPreview extends Component {
     private pads = new Map<string, Node>();
     private positions = new Map<string, Vec3>();
     private showing = new Set<string>();
+    /** 落点光环：跟着手指所在的零件高度走，提示“松手会落在这里”。 */
+    private halo: Node | null = null;
+
+    bindHalo(halo: Node): void {
+        this.halo = halo;
+        halo.active = false;
+    }
 
     /** 由 GameBootstrap 注入接口环节点与其世界坐标。 */
     register(socketId: string, pad: Node, worldPosition: Vec3): void {
@@ -45,8 +52,16 @@ export class InstallPreview extends Component {
         }
         for (const [id, pad] of this.pads) {
             const isNearest = id === nearest;
-            const target = isNearest ? 1.7 : (this.showing.has(id) ? 1.25 : 1);
+            const target = isNearest ? 1.45 : (this.showing.has(id) ? 1.12 : 1);
             tween(pad).to(0.12, { scale: new Vec3(target, target, target) }).start();
+        }
+        // 落点光环放在零件自身高度：接口在地面，手指和零件都在空中，
+        // 只有把环提到同一高度，玩家才不用靠“猜脚下的位置”找落点。
+        const halo = this.halo;
+        if (halo) {
+            const p = nearest ? this.positions.get(nearest) : null;
+            halo.active = p !== null && p !== undefined;
+            if (p) halo.setWorldPosition(p.x, partWorld.y + 0.05, p.z);
         }
         return nearest;
     }
@@ -57,5 +72,6 @@ export class InstallPreview extends Component {
             if (pad) tween(pad).to(0.18, { scale: new Vec3(1, 1, 1) }).start();
         }
         this.showing.clear();
+        if (this.halo) this.halo.active = false;
     }
 }

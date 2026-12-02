@@ -14,6 +14,8 @@ export class PartView extends Component {
     hitRadius = 0.7;
     /** 零件网格的容器：拆下后的上下浮动作用在它上面，不影响拖动修改的根节点坐标。 */
     body: Node | null = null;
+    /** 是否处于“拿起”观感（抬高 + 放大），由关卡控制器维护，避免重复施加位移。 */
+    carriedLook = false;
     private glowMaterials: Material[] = [];
     private glowTween: { value: number } | null = null;
     private floatTween: Node | null = null;
@@ -25,6 +27,11 @@ export class PartView extends Component {
         this.hitRadius = hitRadius;
         this.body = body.node.parent;
         if (body.sharedMaterials.length === 0) body.setMaterial(this.glowMaterials[0], 0);
+    }
+
+    /** 拿起时的放大：作用在 body 上，不影响根节点坐标与浮动动画。 */
+    setBodyScale(scale: number): void {
+        this.body?.setScale(scale, scale, scale);
     }
 
     /** 已拆下的零件离开原位、悬在空中：缓慢上下浮动，表明“这件可以拿”。 */
@@ -50,8 +57,8 @@ export class PartView extends Component {
     private applyGlow(glow: Glow): void {
         this.stopGlowTween();
         switch (glow) {
-            case 'carried': this.setGlow(PALETTE.magnet.color, 0.9); break;
-            case 'attractable': this.setGlow(PALETTE.magnet.color, 0.35); break;
+            case 'carried': this.setGlow(PALETTE.magnet.color, 0.42); break;
+            case 'attractable': this.setGlow(PALETTE.magnet.color, 0.18); break;
             case 'repelled': this.setGlow('#5a5a6e', 0.3); break;
             case 'lit': this.setGlow(PALETTE.magnet.color, 1.6); break;
             default: this.setGlow('#000000', 1);

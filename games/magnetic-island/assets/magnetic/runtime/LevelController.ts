@@ -15,31 +15,38 @@ import type { MagnetController } from './MagnetController';
 import type { ActivationSequence } from './ActivationSequence';
 import type { GoalProp } from './visual/goal-prop';
 import type { PartView } from './PartView';
+import { lightHaptic } from './haptics';
 
 const { ccclass } = _decorator;
 
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 
-/** 每个目标的玩家可读名称与进度，如“桥面 1/3”。 */
+/** 每个目标的玩家可读名称与单位，如“桥面还差 2 格”。 */
 function goalProgress(goal: GoalDef, state: AssemblyState): { name: string; done: number; total: number } {
     const filled = goal.socketIds.filter((id) => state.installed.some((i) => i.socketId === id)).length;
     const name = goal.type === 'bridge' ? '桥面' : goal.type === 'counterweight' ? '配重' : '中继';
     return { name, done: filled, total: goal.socketIds.length };
 }
 
-/** 顶部进度行：多个目标按“或/且”连接。 */
+/** 顶部进度行：只说“还差多少”，不再用“0/4”这种需要玩家自己换算的读数。 */
 export function describeProgress(state: AssemblyState): string {
     const joiner = (state.level.goalMode ?? 'all') === 'any' ? ' 或 ' : ' · ';
-    return state.level.goals.map((g) => { const p = goalProgress(g, state); return `${p.name} ${p.done}/${p.total}`; }).join(joiner);
+    const unit = (goal: GoalDef): string => (goal.type === 'bridge' ? '格' : goal.type === 'counterweight' ? '块' : '个');
+    return state.level.goals
+        .map((g) => {
+            const p = goalProgress(g, state);
+            const rest = p.total - p.done;
+            const suffix = unit(g);
+            return rest > 0 ? `${p.name}还差 ${rest} ${suffix}` : `${p.name}已就位`;
+        })
+        .join(joiner);
 }
 
-/** 分步提示：只告诉玩家下一步该做什么，一句话。 */
+/** 分步提示：只告诉玩家下一步该做什么，一句话。装入即判定，所以最后一步不再提示按按钮。 */
 export function hintFor(state: AssemblyState): string {
-    const installedAll = state.level.goals.every((g) => goalProgress(g, state).done === goalProgress(g, state).total);
     const loose = Object.values(state.status).filter((s) => s === 'detached' || s === 'carried').length;
-    if (installedAll) return '路修好了，按「启动」';
-    if (loose > 0) return '把发光的零件拖进圆环';
-    if (detachableConnections(state).length > 0) return '点亮红色圆点，拆下零件';
+    if (loose > 0) return '拖到发光的圆环里';
+    if (detachableConnections(state).length > 0) return '点红点，拆下零件';
     return '';
 }
 
@@ -125,13 +132,27 @@ export class LevelController extends Component {
         hud.setProgress(describeProgress(this.state));
         hud.setHint(this.state.level.coach ? hintFor(this.state) : '');
         hud.setUndoEnabled(this.state.history.length > 0 && !this.state.busy);
-        const ready = this.state.level.goals.every((g) => goalProgress(g, this.state).done === g.socketIds.length);
-        hud.setActivateReady(ready && !this.state.busy);
         this.visuals.magnet.sync(attractableParts(this.state), this.state.repelled);
         this.visuals.preview.clear();
         this.visuals.setMagnetActive(
             Object.values(this.state.status).some((s) => s === 'detached' || s === 'carried'),
         );
+    }
+
+    /** 拿起零件时的观感：抬高、放大，让它在手指之外也看得见；松手恢复。 */
+    private setCarriedLook(view: PartView, carried: boolean): void {
+        if (view.carriedLook === carried) return;
+        view.carriedLook = carried;
+        const p = view.node.position;
+        view.node.setPosition(p.x, p.y + (carried ? 0.9 : -0.9), p.z);
+        view.setBodyScale(carried ? 1.14 : 1);
+    }
+
+    /** 目标达成时自动判定：装入即验证，不需要再按按钮。 */
+    private tryAutoActivate(): void {
+        if (!this.state || this.state.busy) return;
+        const results = evaluateStructure(this.state);
+        if (structurePassed(results, this.state.level.goalMode ?? 'all')) this.activate();
     }
 
     // ─── 手势 ───
@@ -150,6 +171,7 @@ export class LevelController extends Component {
         );
         this.state = next;
         this.visuals.markers.get(connectionId)?.setDetached();
+        lightHaptic();
         if (freed.length === 0) { this.syncHud(); return; }
         this.beginAnimations(freed.length);
         for (const part of freed) {
@@ -168,6 +190,7 @@ export class LevelController extends Component {
         this.state = applyAction(this.state, action);
         const view = this.visuals.views.get(partId);
         if (view) {
+            this.setCarriedLook(view, false);
             view.setStatus('detached');
             view.setRepelled(true);
             if (wasCarried) {
@@ -192,6 +215,7 @@ export class LevelController extends Component {
             this.dragging = partId;
         }
         if (this.state.status[partId] !== 'carried') return;
+        this.setCarriedLook(view, true);
         const position = view.node.position;
         view.node.setPosition(position.x + delta.x, position.y, position.z + delta.z);
         // 拖动中实时高亮合法接口与最近吸附点
@@ -216,15 +240,18 @@ export class LevelController extends Component {
             // 未落在接口：松手即放开，零件回到“已拆下”继续悬浮，不会卡在手里
             if (this.state.status[partId] === 'carried') {
                 this.state = release(this.state, partId);
+                this.setCarriedLook(view, false);
                 view.setStatus('detached');
                 this.syncHud();
             }
             return;
         }
         this.state = applyAction(this.state, action);
+        this.setCarriedLook(view, false);
         const socketPosition = this.visuals.socketPositions.get(nearest as string);
         this.beginAnimations(1);
-        view.playAttach(socketPosition ?? world, () => { view.setStatus('installed'); this.animationDone(); });
+        lightHaptic();
+        view.playAttach(socketPosition ?? world, () => { view.setStatus('installed'); this.animationDone(); this.tryAutoActivate(); });
         this.syncHud();
     }
 
@@ -233,7 +260,7 @@ export class LevelController extends Component {
     toggleMode(): void {
         this.mode = this.mode === 'attract' ? 'repel' : 'attract';
         this.visuals?.hud.setMode(this.mode);
-        this.visuals?.hud.setHint(this.mode === 'repel' ? '点一下碍事的零件，把它推开' : '把发光的零件拖进圆环');
+        this.visuals?.hud.setHint(this.mode === 'repel' ? '点一下碍事的零件，把它推开' : '拖到发光的圆环里');
     }
 
     undoLast(): void {
@@ -272,7 +299,7 @@ export class LevelController extends Component {
             } else {
                 const failed = results.filter((r) => !r.ok).map((r) => describeReason(r.reason)).join('；');
                 this.setBusy(false);
-                this.visuals?.hud.setHint(`没通过：${failed}。调整后再启动`);
+                this.visuals?.hud.setHint(`还差一点：${failed}`);
             }
         });
     }

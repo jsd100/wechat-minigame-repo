@@ -1,6 +1,6 @@
 // 输入分层：单指手势按 零件 > 连接点 > 旋转 分流（core/input-policy 判定意图）。
 // 命中测试用自包含的射线-球体数学，不依赖物理模块。
-import { _decorator, Camera, Component, EventTouch, input, Input, Vec3 } from 'cc';
+import { _decorator, Camera, Component, EventTouch, input, Input, screen, Vec3 } from 'cc';
 import { resolveGesture } from '../core/input-policy';
 
 const { ccclass } = _decorator;
@@ -40,6 +40,14 @@ const TAP_MAX_DISTANCE = 14;
 const TAP_MAX_MS = 400;
 const ROTATE_MIN_DX = 30;
 const FLICK_MAX_MS = 350;
+/**
+ * 屏幕命中半径下限（像素）：手指比目标大，零件再小也要保证 52px 直径的可点区域。
+ * 之前用世界空间包围球，塔身上多个零件的球互相重叠，选中的是“离相机最近”的，
+ * 而不是“手指最靠近”的，真机上表现为“点不准”。
+ */
+const MIN_TOUCH_RADIUS_PX = 26;
+/** 拆解标记优先系数：标记与零件同样近时优先拆解（它是拆装的唯一入口）。 */
+const CONNECTION_BIAS = 0.75;
 
 /** 射线-球体求交：返回最近交点距离，未命中返回 -1。dir 需归一化。 */
 export function raySphere(origin: Vec3, dir: Vec3, center: Vec3, radius: number): number {
@@ -65,6 +73,8 @@ export class InputRouter extends Component {
     private blocked: (x: number, y: number) => boolean = () => false;
     private callbacks: InputRouterCallbacks | null = null;
     private drag: DragState | null = null;
+    /** 调试：最近一次触摸的原始坐标与命中结果，用于排查“点了没反应”。 */
+    debugLast: { x: number; y: number; id: string | null; kind: string; intent: string } | null = null;
 
     configure(options: {
         camera: Camera;
@@ -99,21 +109,37 @@ export class InputRouter extends Component {
         input.off(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
     }
 
+    /** 目标中心投到屏幕上的位置与半径（像素）。投影半径按透视关系换算，近似为圆。 */
+    private screenCircle(center: Vec3, worldRadius: number): { x: number; y: number; r: number } | null {
+        const cam = this.camera;
+        if (!cam) return null;
+        const p = cam.worldToScreen(center);
+        const distance = Vec3.distance(cam.node.worldPosition, center);
+        const vFov = (cam.fov * Math.PI) / 180;
+        const pxPerUnit = screen.windowSize.height / (2 * Math.tan(vFov / 2) * Math.max(0.001, distance));
+        return { x: p.x, y: p.y, r: Math.max(worldRadius * pxPerUnit, MIN_TOUCH_RADIUS_PX) };
+    }
+
+    /**
+     * 屏幕空间选点：候选在命中圈内时，按“手指离中心多远 / 命中圈半径”归一化排序，最小者胜。
+     * 这样重叠的目标由手指的实际位置决定，不再取决于谁离相机更近或谁的事件层级更高。
+     */
     private pick(x: number, y: number): { target: HitTarget | null; kind: 'part' | 'connection' | 'none' } {
         if (!this.camera) return { target: null, kind: 'none' };
-        const ray = this.camera.screenPointToRay(x, y);
-        const origin = ray.o;
-        const dir = ray.d.clone().normalize();
-        let best: { target: HitTarget; kind: 'part' | 'connection'; d: number } | null = null;
-        // 连接标记优先于零件：标记球体小、是拆解的唯一入口，不能被抬起/贴近的零件挡住
-        for (const kind of ['connection', 'part'] as const) {
+        let best: { target: HitTarget; kind: 'part' | 'connection'; score: number } | null = null;
+        const consider = (kind: 'part' | 'connection'): void => {
             const targets = kind === 'part' ? this.parts() : this.connections();
             for (const target of targets) {
-                const d = raySphere(origin, dir, target.center, target.radius);
-                if (d >= 0 && (!best || d < best.d)) best = { target, kind, d };
+                const c = this.screenCircle(target.center, target.radius);
+                if (!c) continue;
+                const dist = Math.hypot(x - c.x, y - c.y);
+                if (dist > c.r) continue;
+                const score = (dist / c.r) * (kind === 'connection' ? CONNECTION_BIAS : 1);
+                if (!best || score < best.score) best = { target, kind, score };
             }
-            if (best) break;
-        }
+        };
+        consider('connection');
+        consider('part');
         return best ? { target: best.target, kind: best.kind } : { target: null, kind: 'none' };
     }
 
@@ -137,12 +163,16 @@ export class InputRouter extends Component {
     }
 
     private onTouchStart(touch: EventTouch): void {
-        if (this.busy() || !this.callbacks) return;
+        const raw = touch.getLocation();
+        // 先记原始坐标：即使这次触摸被 HUD 拦下，也能在调试里看到它实际落在哪里
+        this.debugLast = { x: raw.x, y: raw.y, id: null, kind: 'before', intent: 'none' };
+        if (this.busy() || !this.callbacks) { this.debugLast.kind = 'busy'; return; }
         if (this.drag) this.setCameraLocked(false); // 多指接管时先释放上一手势的相机锁
         const location = touch.getLocation();
-        if (this.blocked(location.x, location.y)) return; // 落在 HUD 上：交给界面处理
+        if (this.blocked(location.x, location.y)) { this.debugLast.kind = 'blocked'; return; } // 落在 HUD 上：交给界面处理
         const { target, kind } = this.pick(location.x, location.y);
         const intent = resolveGesture(kind === 'none' ? 'none' : kind);
+        this.debugLast = { x: location.x, y: location.y, id: target?.id ?? null, kind, intent };
         if (intent === 'drag-part') this.setCameraLocked(true);
         this.drag = {
             intent,
