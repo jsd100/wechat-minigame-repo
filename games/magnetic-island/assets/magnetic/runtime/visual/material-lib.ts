@@ -101,10 +101,11 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         brass: (t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : `brass:${t}`, () => {
             const m = makeMaterial(standard, brass ? { USE_ALBEDO_MAP: true } : {});
             // 无环境反射贴图时金属度 1.0 会渲染成黑色，改为“亮黄铜漆面”：低金属度 + 暖色高光
-            m.setProperty('roughness', 0.28);
-            m.setProperty('metallic', 0.25);
+            // 注意：没有环境反射时金属度一高就会发黑（试过 0.4，整体变深棕），只能靠低粗糙度收出亮高光
+            m.setProperty('roughness', 0.16);
+            m.setProperty('metallic', 0.22);
             m.setProperty('specularIntensity', 1.0);
-            m.setProperty('mainColor', new Vec4(0.95, 0.86, 0.64, 1));
+            m.setProperty('mainColor', new Vec4(1.0, 0.84, 0.52, 1));
             if (brass) m.setProperty('mainTexture', brass), setTiling(m, t);
             return m;
         }),
@@ -120,9 +121,9 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         enamel: (color) => {
             const m = makeMaterial(standard, {});
             m.setProperty('mainColor', new Vec4(color[0], color[1], color[2], color[3]));
-            m.setProperty('roughness', 0.16);
+            m.setProperty('roughness', 0.1);
             m.setProperty('metallic', 0.0);
-            m.setProperty('specularIntensity', 0.9);
+            m.setProperty('specularIntensity', 1.0);
             return m;
         },
         grass: () => memo('grass', () => {
