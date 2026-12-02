@@ -1,0 +1,14 @@
+{
+  "name": "magnetic-island",
+  "uuid": "7830bd8b-d999-48f3-945d-61cd7655a81c",
+  "scripts": {
+    "build:wechatgame": "node tools/build-wechatgame.cjs",
+    "test": "node tools/test-rules.cjs",
+    "typecheck": "node tools/typecheck.cjs",
+    "check": "node tools/check-project.cjs",
+    "dev:cocos": "node tools/open-creator.cjs"
+  },
+  "creator": {
+    "version": "3.8.8"
+  }
+}

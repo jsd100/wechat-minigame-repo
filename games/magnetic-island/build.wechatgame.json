@@ -1,0 +1,12 @@
+{
+  "platform": "wechatgame",
+  "outputName": "wechatgame",
+  "buildPath": "project://build",
+  "debug": true,
+  "packages": {
+    "wechatgame": {
+      "appid": "touristappid",
+      "orientation": "portrait"
+    }
+  }
+}

@@ -9,7 +9,9 @@
     "check:layout": "node tools/check-monorepo-layout.cjs",
     "check:mcp": "node tools/check-mcp.cjs minigame cloudbase wechatide",
     "build:breakfast": "npm run build:wechatgame --workspace=breakfast-stall",
-    "dev:cocos:breakfast": "npm run dev:cocos --workspace=breakfast-stall"
+    "dev:cocos:breakfast": "npm run dev:cocos --workspace=breakfast-stall",
+    "build:magnetic": "npm run build:wechatgame --workspace=magnetic-island",
+    "dev:cocos:magnetic": "npm run dev:cocos --workspace=magnetic-island"
   },
   "workspaces": [
     "games/*",

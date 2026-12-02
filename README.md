@@ -13,6 +13,7 @@
 | 游戏 ID | 名称 | 技术栈 | 工程与开发说明 |
 | --- | --- | --- | --- |
 | `breakfast-stall` | 《早点凑一单》 | Cocos Creator 3.8.8 LTS、TypeScript | [早餐开发说明](games/breakfast-stall/README.md) |
+| `magnetic-island` | 《磁力浮岛》（三关原型阶段） | Cocos Creator 3.8.8 LTS、TypeScript | [磁力浮岛开发说明](games/magnetic-island/README.md) |
 
 每款游戏独立拥有 Creator 工程、AppID、素材、存档、构建配置和产物；游戏之间不共享云账号、排行榜、广告或通用玩法组件。**仓库根不是微信游戏入口。**
 
