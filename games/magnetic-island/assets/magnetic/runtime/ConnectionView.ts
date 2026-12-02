@@ -6,8 +6,8 @@ const { ccclass } = _decorator;
 @ccclass('ConnectionView')
 export class ConnectionView extends Component {
     connectionId = '';
-    /** 输入命中测试用的包围球半径。 */
-    hitRadius = 0.4;
+    /** 输入命中测试用的包围球半径：比标记本身大，手指不必精确点中。 */
+    hitRadius = 0.62;
     private pulsing = false;
 
     bind(connectionId: string, position: Vec3): void {

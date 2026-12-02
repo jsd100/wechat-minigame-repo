@@ -5,6 +5,8 @@ export const level2: LevelData = {
     id: 'gearbox-relay',
     title: '齿轮箱与中继',
     minDetach: 1,
+    brief: '把齿轮装进中继座，接通线路',
+    coach: true,
     parts: [
         { id: 'housing', kind: 'panel', material: 'brass', mass: 5, shielded: false },
         { id: 'cover', kind: 'panel', material: 'enamel', mass: 1, shielded: false },

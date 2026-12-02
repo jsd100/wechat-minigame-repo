@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const root = process.env.MAGNETIC_TEST_DIR;
 const {
     applyAction, attach, createAssembly, detach, detachableConnections,
-    legalSocketsFor, metrics, reset, undo,
+    legalSocketsFor, metrics, release, reset, undo,
 } = require(join(root, 'core/assembly.js'));
 
 function fixture() {
@@ -117,4 +117,14 @@ test('attach is blocked while other parts are carried (clump must be cleared fir
     s = applyAction(s, { type: 'repel', partId: 'b2' });
     const ok = attach(s, 'b1', 's1');
     assert.equal(ok.status.b1, 'installed');
+});
+
+test('release drops a carried part back to detached without a repel mark and is undoable', () => {
+    let s = detach(createAssembly(fixture()), 'c1');
+    s = release(applyAction(s, { type: 'attract', partIds: ['b1'] }), 'b1');
+    assert.equal(s.status.b1, 'detached');
+    assert.deepEqual(s.repelled, []);
+    assert.throws(() => release(s, 'b1'), '未携带的零件不能释放');
+    assert.throws(() => release({ ...s, busy: true, status: { ...s.status, b1: 'carried' } }, 'b1'));
+    assert.equal(undo(s).status.b1, 'carried');
 });

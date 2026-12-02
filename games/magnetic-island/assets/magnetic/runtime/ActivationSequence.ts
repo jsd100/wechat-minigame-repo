@@ -101,7 +101,7 @@ export class ActivationSequence extends Component {
         if (this.light) this.light.illuminance = this.baseIlluminance;
         for (const mat of this.padMaterials.values()) {
             mat.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.magnet.color));
-            mat.setProperty('emissiveScale', new Vec3(0.9, 0.9, 0.9));
+            mat.setProperty('emissiveScale', new Vec3(0.35, 0.35, 0.35));
         }
     }
 }

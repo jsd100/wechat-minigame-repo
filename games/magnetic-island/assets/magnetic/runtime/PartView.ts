@@ -1,5 +1,5 @@
 // 零件视图：状态视觉与拆解/装入动画。建模由 GameBootstrap 完成并注入，本组件只管表现。
-import { _decorator, Color, Component, Material, MeshRenderer, tween, Tween, Vec3 } from 'cc';
+import { _decorator, Color, Component, Material, MeshRenderer, Node, tween, Tween, Vec3 } from 'cc';
 import type { PartStatus } from '../core/level-types';
 import { PALETTE } from './palette';
 
@@ -12,15 +12,32 @@ export class PartView extends Component {
     partId = '';
     /** 输入命中测试用的包围球半径。 */
     hitRadius = 0.7;
+    /** 零件网格的容器：拆下后的上下浮动作用在它上面，不影响拖动修改的根节点坐标。 */
+    body: Node | null = null;
     private glowMaterials: Material[] = [];
     private glowTween: { value: number } | null = null;
+    private floatTween: Node | null = null;
 
     /** baseMaterial：零件参与状态辉光的材质（可多张，例如黄铜骨架 + 搪瓷面），需为该零件独占的实例。 */
     bind(partId: string, body: MeshRenderer, baseMaterial: Material | Material[], hitRadius: number): void {
         this.partId = partId;
         this.glowMaterials = Array.isArray(baseMaterial) ? baseMaterial : [baseMaterial];
         this.hitRadius = hitRadius;
+        this.body = body.node.parent;
         if (body.sharedMaterials.length === 0) body.setMaterial(this.glowMaterials[0], 0);
+    }
+
+    /** 已拆下的零件离开原位、悬在空中：缓慢上下浮动，表明“这件可以拿”。 */
+    private setFloating(floating: boolean): void {
+        const body = this.body;
+        if (!body) return;
+        if (this.floatTween) { Tween.stopAllByTarget(this.floatTween); this.floatTween = null; }
+        if (!floating) { body.setPosition(0, 0, 0); return; }
+        this.floatTween = body;
+        tween(body).repeatForever(
+            tween(body).to(0.9, { position: new Vec3(0, 0.12, 0) }, { easing: 'sineInOut' })
+                .to(0.9, { position: new Vec3(0, 0, 0) }, { easing: 'sineInOut' }),
+        ).start();
     }
 
     private setGlow(hex: string, scale: number): void {
@@ -46,9 +63,10 @@ export class PartView extends Component {
         this.glowTween = null;
     }
 
-    /** core 状态同步：attached/detached 清辉光，carried 亮青。 */
+    /** core 状态同步：detached 浮动并微亮，carried 亮青，installed/attached 归位。 */
     setStatus(status: PartStatus): void {
-        this.applyGlow(status === 'carried' ? 'carried' : 'none');
+        this.setFloating(status === 'detached');
+        if (status !== 'detached') this.applyGlow(status === 'carried' ? 'carried' : 'none');
     }
 
     /** 可被磁吸的零件：微亮提示（detached 且未排斥）。 */

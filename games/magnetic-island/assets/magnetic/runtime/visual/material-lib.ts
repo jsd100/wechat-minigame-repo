@@ -18,6 +18,8 @@ export interface MaterialLibrary {
     standard: EffectAsset | null;
     /** 拉丝黄铜，高金属度。 */
     brass(tiling?: number, uniqueKey?: string): Material;
+    /** 背景黄铜：机器山等不可操作的装饰件，比可操作零件更暗更哑。 */
+    brassDim(tiling?: number): Material;
     /** 亮釉搪瓷：低粗糙度、强高光。 */
     enamel(color: [number, number, number, number]): Material;
     grass(): Material;
@@ -104,6 +106,15 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             m.setProperty('specularIntensity', 1.0);
             m.setProperty('mainColor', new Vec4(0.95, 0.86, 0.64, 1));
             if (brass) m.setProperty('mainTexture', brass), setTiling(m, t);
+            return m;
+        }),
+        brassDim: (t = 2) => memo(`brass-dim:${t}`, () => {
+            const m = makeMaterial(standard, brass ? { USE_ALBEDO_MAP: true } : {});
+            m.setProperty('roughness', 0.6);
+            m.setProperty('metallic', 0.1);
+            m.setProperty('specularIntensity', 0.5);
+            m.setProperty('mainColor', new Vec4(0.60, 0.47, 0.30, 1));
+            if (brass) { m.setProperty('mainTexture', brass); setTiling(m, t); }
             return m;
         }),
         enamel: (color) => {

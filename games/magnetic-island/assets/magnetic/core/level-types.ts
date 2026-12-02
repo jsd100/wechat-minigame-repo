@@ -43,6 +43,10 @@ export interface LevelData {
     id: string;
     title: string;
     minDetach: number;
+    /** 玩家能看懂的目标一句话（界面顶部显示），如“让运输车过桥”。 */
+    brief?: string;
+    /** 首次引入新操作的关卡：界面给出分步提示。 */
+    coach?: boolean;
     /** all=全部目标达成才通过（默认）；any=任一目标达成即通过（多方案取舍关）。 */
     goalMode?: 'all' | 'any';
     parts: PartDef[];

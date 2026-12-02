@@ -5,6 +5,7 @@ export const level3: LevelData = {
     id: 'cargo-gate',
     title: '货运闸门',
     minDetach: 2,
+    brief: '搭桥过河，或用配重打开闸门',
     goalMode: 'any',
     parts: [
         { id: 'rack', kind: 'panel', material: 'brass', mass: 5, shielded: false },

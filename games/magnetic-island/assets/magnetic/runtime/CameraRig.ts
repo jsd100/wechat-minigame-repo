@@ -1,5 +1,6 @@
-// 受控相机：固定俯仰 20°，拖动中实时跟手旋转（像素→角度），松手吸附到 45° 档位；拖动零件期间 lock() 忽略旋转。
-// 距离按场景包围盒与相机实际视场角自适应：竖屏水平视场最窄，取任意旋转下的最大投影半宽，保证转动时距离恒定不“呼吸”。
+// 受控相机：固定俯仰 24°，拖动中实时跟手旋转（像素→角度），松手吸附到 45° 档位；拖动零件期间 lock() 忽略旋转。
+// 距离按场景包围盒在“当前视角”下的投影宽度自适应：正对时画面更大更清楚，转到斜角时平滑拉远一点保证岛不出框。
+// 距离变化带阻尼，旋转过程中只做缓慢的推拉，不突兀。
 import { _decorator, Camera, Component, Node, screen, tween, Tween, Vec3 } from 'cc';
 
 const { ccclass } = _decorator;
@@ -45,22 +46,32 @@ export class CameraRig extends Component {
         this.halfW = halfW;
         this.halfD = halfD;
         this.halfH = halfH ?? 1;
-        this.refit();
+        this.distance = this.fitDistance(this.yaw);
         this.apply();
     }
 
-    /** 按包围盒在任意旋转下的最大投影半宽重算距离（与 yaw 无关，转动时距离稳定）。 */
-    private refit(): void {
+    /** 当前视角下让包围盒刚好不出框所需的相机距离。 */
+    private fitDistance(yawDeg: number): number {
         const windowSize = screen.windowSize;
         const aspect = windowSize.height > 0 ? windowSize.width / windowSize.height : 0.5;
         const vFov = (this.camera?.fov ?? FOV_DEG) * DEG2RAD;
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
         // 旋转 yaw 后，包围盒在相机右方向上的投影半宽
-        const projectedHalfW = this.halfW * Math.SQRT1_2 + this.halfD * Math.SQRT1_2;
-        const dHorizontal = (projectedHalfW + 0.35) / Math.tan(hFov / 2);
+        const c = Math.abs(Math.cos(yawDeg * DEG2RAD)); const sn = Math.abs(Math.sin(yawDeg * DEG2RAD));
+        const projectedHalfW = this.halfW * c + this.halfD * sn;
+        const dHorizontal = (projectedHalfW + 0.3) / Math.tan(hFov / 2);
         // 俯视下地面纵深在屏幕上按 sin(pitch) 压缩
         const dVertical = Math.max(this.halfH, this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + 0.9) / Math.tan(vFov / 2);
-        this.distance = Math.max(dHorizontal, dVertical);
+        return Math.max(dHorizontal, dVertical);
+    }
+
+    /** 距离向当前视角的合适值缓慢靠拢（每帧调用）。 */
+    update(dt: number): void {
+        const target = this.fitDistance(this.yaw);
+        if (Math.abs(target - this.distance) > 0.01) {
+            this.distance += (target - this.distance) * Math.min(1, dt * 6);
+            this.apply();
+        }
     }
 
     lock(): void { this.locked = true; }

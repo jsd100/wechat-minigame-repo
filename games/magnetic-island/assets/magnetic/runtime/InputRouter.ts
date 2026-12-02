@@ -191,6 +191,18 @@ export class InputRouter extends Component {
         const location = touch.getLocation();
         const drag = this.drag;
         this.drag = null;
+        // 快速滑动时最后一个移动事件可能早于松手点：先把零件补齐到松手位置，落点判定才准确
+        if (drag.intent === 'drag-part' && drag.id && drag.lastPoint) {
+            const point = this.planePoint(location.x, location.y, drag.planeY);
+            if (point) {
+                const delta = point.clone().subtract(drag.lastPoint);
+                const f = this.camera.node.forward; const fxz = new Vec3(f.x, 0, f.z).normalize();
+                const depth = Vec3.dot(delta, fxz) * (drag.depthScale ?? 1);
+                const perp = delta.subtract(fxz.clone().multiplyScalar(Vec3.dot(delta, fxz)));
+                const scaled = perp.add(fxz.multiplyScalar(depth));
+                if (scaled.lengthSqr() > 1e-7) this.callbacks.onDragPart(drag.id, scaled);
+            }
+        }
         const moved = Math.hypot(location.x - drag.startX, location.y - drag.startY);
         const quick = Date.now() - drag.startTime <= TAP_MAX_MS;
         if (drag.intent === 'tap-connection' && drag.id) {

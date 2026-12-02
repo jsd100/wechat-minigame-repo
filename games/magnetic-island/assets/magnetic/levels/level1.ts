@@ -5,6 +5,8 @@ export const level1: LevelData = {
     id: 'windmill-bridge',
     title: '风机外壳与断桥',
     minDetach: 2,
+    brief: '让运输车过桥',
+    coach: true,
     parts: [
         { id: 'tower', kind: 'panel', material: 'brass', mass: 5, shielded: false },
         { id: 'b1', kind: 'beam', material: 'brass', mass: 2, shielded: true },

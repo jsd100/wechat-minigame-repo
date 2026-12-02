@@ -7,6 +7,7 @@ export type Action =
     | { type: 'detach'; connectionId: string }
     | { type: 'attract'; partIds: string[] }
     | { type: 'repel'; partId: string }
+    | { type: 'release'; partId: string }
     | { type: 'attach'; partId: string; socketId: string };
 
 export interface AssemblyState {
@@ -84,6 +85,13 @@ export function applyAction(state: AssemblyState, action: Action): AssemblyState
                 ? state.repelled : [...state.repelled, action.partId];
             return { ...state, status, repelled, history: [...state.history, action] };
         }
+        case 'release': {
+            // 松手未装入：零件从“携带”回到“已拆下”，不留下排斥标记，可再次被磁吸
+            if (state.status[action.partId] !== 'carried') throw new Error(`part ${action.partId} is not carried`);
+            const status = { ...state.status };
+            status[action.partId] = 'detached';
+            return { ...state, status, history: [...state.history, action] };
+        }
         case 'attach': {
             const status = { ...state.status, [action.partId]: 'installed' as PartStatus };
             return {
@@ -118,6 +126,13 @@ export function attach(state: AssemblyState, partId: string, socketId: string): 
         throw new Error(`socket ${socketId} does not accept part ${partId}`);
     }
     return applyAction(state, { type: 'attach', partId, socketId });
+}
+
+/** 松手释放：拖动中松手但未落入接口时调用，零件回到 detached（可撤销）。 */
+export function release(state: AssemblyState, partId: string): AssemblyState {
+    assertIdle(state);
+    if (state.status[partId] !== 'carried') throw new Error(`part ${partId} is not carried`);
+    return applyAction(state, { type: 'release', partId });
 }
 
 export function undo(state: AssemblyState): AssemblyState {

@@ -2,7 +2,7 @@
 // 视觉按设计稿 enamel-v1：浅蓝渐变天空、草岩浮岛、黄铜机器山与格构风机塔、三色铆钉搪瓷件、青色磁力光带。
 import {
     _decorator, Camera, Color, Component, DirectionalLight, EffectAsset, Layers, Material, Mesh,
-    MeshRenderer, Node, primitives, utils, Vec3, Vec4,
+    MeshRenderer, Node, primitives, screen, utils, Vec3, Vec4, view,
 } from 'cc';
 import { createAssembly } from '../core/assembly';
 import type { AssemblyState } from '../core/assembly';
@@ -28,6 +28,12 @@ import type { MaterialLibrary } from './visual/material-lib';
 import { ISLAND_RADIUS, TOWER_HEIGHT, clock, enamelPanel, gear, house, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
 import { GRASS_TOP_Y, buildFloatingRocks, buildFlowers, buildIslandTop, buildRockBase, buildSwirl, buildTufts, machinePile } from './visual/island-kit';
 import type { PileEnamel } from './visual/island-kit';
+import { GoalProp } from './visual/goal-prop';
+
+/** 可拆连接点的颜色：珊瑚红螺栓。全场景只有“可以点掉的东西”用这个颜色。 */
+const BOLT = [0.95, 0.30, 0.18, 1] as [number, number, number, number];
+/** 进关时的失控演出时长（秒）：风叶乱转，告诉玩家“这里坏了”。 */
+const OUT_OF_CONTROL_SECONDS = 2.4;
 
 const { ccclass, property } = _decorator;
 
@@ -149,12 +155,15 @@ export class GameBootstrap extends Component {
     private readonly swirls: Node[] = [];
     private rotorNode: Node | null = null;
     private rotorAngle = 0;
-    private swirlAngle = 0;
     private readonly swirlStarts: number[] = [];
+    private introTime = 0;
+    private restored = false;
+    private goal: GoalProp | null = null;
     /** 本关生成的所有节点（不含 HUD），换关/重绘时整体销毁。 */
     private generated: Node[] = [];
     private lib: MaterialLibrary | null = null;
     private rig: CameraRig | null = null;
+    private camera: Camera | null = null;
     private controller: LevelController | null = null;
     private hud: HudController | null = null;
     private magnet: MagnetController | null = null;
@@ -170,7 +179,9 @@ export class GameBootstrap extends Component {
         this.magnet = this.node.addComponent(MagnetController);
         this.preview = this.node.addComponent(InstallPreview);
         this.sequence = this.node.addComponent(ActivationSequence);
+        this.goal = this.node.addComponent(GoalProp);
         this.hud = HudController.create(this.node.scene, {
+            onTapConnection: (id) => this.controller?.onTapConnection(id),
             onUndo: () => this.controller?.undoLast(),
             onReset: () => this.controller?.resetLevel(),
             onToggleMode: () => this.controller?.toggleMode(),
@@ -186,6 +197,7 @@ export class GameBootstrap extends Component {
         // 调试钩子：供模拟器自动化验证读取状态与屏幕坐标（不参与玩法）
         (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
             controller: this.controller,
+            bootstrap: this,
             camera: this.node.scene.getChildByName('Main Camera')?.getComponent(Camera) ?? null,
             views: this.views,
             markers: this.markers,
@@ -194,14 +206,41 @@ export class GameBootstrap extends Component {
 
     update(dt: number): void {
         if (!this.ready) return;
-        this.rotorAngle -= dt * 28;
-        this.rotorNode?.setRotationFromEuler(0, 0, this.rotorAngle);
-        this.swirlAngle += dt * 14;
-        for (let i = 0; i < this.swirls.length; i += 1) {
-            const dir = i % 2 === 0 ? 1 : -0.7;
-            this.swirls[i].setRotationFromEuler(0, this.swirlStarts[i] + this.swirlAngle * dir, 8);
+        if (this.introTime > 0) {
+            // 失控演出：风叶忽快忽慢、时而倒转；结束后恢复匀速
+            this.introTime -= dt;
+            const t = this.introTime;
+            this.rotorAngle += dt * (Math.sin(t * 9) > 0 ? 95 : -55);
+        } else {
+            this.rotorAngle -= dt * (this.restored ? 42 : 26);
         }
+        this.rotorNode?.setRotationFromEuler(0, 0, this.rotorAngle);
+        this.syncBeacons();
     }
+
+    /** 把当前可拆的连接点投影到界面层，画成不会被遮挡的标记。 */
+    private syncBeacons(): void {
+        if (!this.hud || !this.camera) return;
+        const visible = view.getVisibleSize();
+        const size = screen.windowSize;
+        const points: Array<{ id: string; x: number; y: number }> = [];
+        // 演出/动画进行中不显示标记，避免盖在通关画面上
+        for (const id of this.controller?.state?.busy ? [] : (this.controller?.detachableNow() ?? [])) {
+            const marker = this.markers.get(id);
+            if (!marker) continue;
+            const s = this.camera.worldToScreen(marker.node.worldPosition);
+            points.push({ id, x: (s.x / size.width - 0.5) * visible.width, y: (s.y / size.height - 0.5) * visible.height });
+        }
+        this.hud.syncBeacons(points);
+    }
+
+    /** 场景里有被拆下的零件时才显示磁力光带：青色只代表“磁力正在起作用”，平时不占画面。 */
+    setMagnetActive(active: boolean): void {
+        for (const node of this.swirls) node.active = active;
+    }
+
+    /** 通关后风机恢复运转（由关卡控制器在演出开始时调用）。 */
+    setRestored(restored: boolean): void { this.restored = restored; }
 
     /** 加载关卡：清掉上一关节点，按初始状态渲染并重新绑定控制器。 */
     loadLevel(index: number): void {
@@ -223,13 +262,20 @@ export class GameBootstrap extends Component {
         this.clearGenerated();
         const level = state.level;
         const layout = layoutLevel(level);
+        this.introTime = this.restored ? 0 : OUT_OF_CONTROL_SECONDS;
+        this.restored = false;
         level.parts.forEach((part, index) => {
             const installed = state.installed.find((i) => i.partId === part.id);
             const base = layout.parts[part.id];
             const position: V3 = installed ? layout.sockets[installed.socketId] : base;
             this.buildPart(part, index, position, layout.anchors.has(part.id));
         });
-        for (const socket of level.sockets) this.buildSocketPad(socket.id, layout.sockets[socket.id]);
+        for (const socket of level.sockets) this.buildSocketPad(socket, layout.sockets[socket.id]);
+        if (this.goal && this.lib) {
+            const propRoot = this.goal.configure(level, this.lib, this.socketPositions, this.node);
+            this.generated.push(propRoot);
+        }
+        this.setMagnetActive(Object.values(state.status).some((st) => st === 'detached' || st === 'carried'));
         for (const conn of level.connections) {
             if (!conn.detachable || state.detachedConnections.includes(conn.id)) continue;
             // 标记放在连接线靠近非锚定端的一侧，避免落在锚定机体内部被遮住
@@ -255,6 +301,9 @@ export class GameBootstrap extends Component {
                 views: this.views,
                 markers: this.markers,
                 socketPositions: this.socketPositions,
+                goal: this.goal,
+                setMagnetActive: (active) => this.setMagnetActive(active),
+                setRestored: (restored) => this.setRestored(restored),
                 padMaterials: this.padMaterials,
                 hud: this.hud,
                 magnet: this.magnet,
@@ -355,8 +404,10 @@ export class GameBootstrap extends Component {
         island.setParent(this.node);
         this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
         this.addMeshNode(island, '岩石底', buildRockBase(), lib.rock());
-        this.addMeshNode(island, '草丛', buildTufts(220), lib.tuft(), false);
-        this.addMeshNode(island, '小花', buildFlowers(70), lib.flat([1, 1, 1, 1]), false);
+        // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
+        const offBridge = (x: number, z: number): boolean => Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS;
+        this.addMeshNode(island, '草丛', buildTufts(220, offBridge), lib.tuft(), false);
+        this.addMeshNode(island, '小花', buildFlowers(70, offBridge), lib.flat([1, 1, 1, 1]), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
@@ -369,7 +420,9 @@ export class GameBootstrap extends Component {
         const cream = new GeometryBuilder();
         const ink = new GeometryBuilder();
         const pile: PileEnamel = { cream, teal: new GeometryBuilder(), coral: new GeometryBuilder() };
-        machinePile(brass, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0, 120);
+        // 机器山用更暗的背景黄铜、件数压到原来的三成：它是布景，不能和可拿的零件一样亮
+        const dim = new GeometryBuilder();
+        machinePile(dim, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0, 34);
         // 穹顶小屋坐在机器山左侧，钟面嵌在机器山正面
         const housePos = v(-1.55, GRASS_TOP_Y, -0.1); const houseRot = v(0, 35, 0);
         brass.begin(housePos, houseRot); pile.teal.begin(housePos, houseRot);
@@ -380,6 +433,7 @@ export class GameBootstrap extends Component {
         clock(brass, cream, ink, 0.48);
         brass.end(); cream.end(); ink.end();
         latticeTower(brass, TOWER_HEIGHT, 0.95, 0.42);
+        this.addMeshNode(island, '机器山-黄铜', dim.build(), lib.brassDim(2));
         this.addMeshNode(island, '机器山-黄铜', brass.build(), lib.brass(2));
         this.addMeshNode(island, '机器山-奶油', cream.build(), lib.enamel(ENAMEL.cream));
         this.addMeshNode(island, '机器山-青', pile.teal.build(), lib.enamel(ENAMEL.teal));
@@ -401,16 +455,10 @@ export class GameBootstrap extends Component {
             node.layer = Layers.Enum.DEFAULT;
             node.setParent(island);
             node.setRotationFromEuler(0, start, 8);
-            this.swirlStarts.push(start);
             this.addMeshNode(node, '环', buildSwirl(radius, 0.035, arc), glow, false);
+            node.active = false;
             this.swirls.push(node);
         }
-        // 岛面下方淡青光晕，暗示磁力托举
-        const halo = new Node('磁力光晕');
-        halo.layer = Layers.Enum.DEFAULT;
-        halo.setParent(island);
-        halo.setPosition(0, -2.9, 0);
-        this.addMeshNode(halo, '光晕', buildSwirl(1.1, 0.05, Math.PI * 2), glow, false);
     }
 
     // ---------- 零件 / 接口 / 连接标记 ----------
@@ -424,10 +472,14 @@ export class GameBootstrap extends Component {
         const brass = new GeometryBuilder();
         const enamelColors: Array<[number, number, number, number]> = [ENAMEL.teal, ENAMEL.cream, ENAMEL.coral];
         const enamelMat = lib.enamel(enamelColors[index % enamelColors.length]);
+        // 网格放在 body 子节点下：拆下后的浮动动画作用在 body 上，根节点坐标只由拖动与安装动画修改
+        const bodyNode = new Node('body');
+        bodyNode.layer = Layers.Enum.DEFAULT;
+        bodyNode.setParent(root);
         let glowMats: Material[] = [];
         let body: MeshRenderer | null = null;
         const add = (name: string, mesh: Mesh, mat: Material): MeshRenderer => {
-            const r = this.addMeshNode(root, name, mesh, mat);
+            const r = this.addMeshNode(bodyNode, name, mesh, mat);
             if (!body) body = r;
             return r;
         };
@@ -457,7 +509,7 @@ export class GameBootstrap extends Component {
             add('边框', brass.build(), frameMat);
             add('板面', eb.build(), enamelMat);
         } else {
-            latticeBeam(brass, 1.9, 0.3, 0.16);
+            latticeBeam(brass, 1.9, 0.42, 0.26);
             glowMats = [lib.brass(1, part.id)];
             add('格构梁', brass.build(), glowMats[0]);
         }
@@ -466,7 +518,8 @@ export class GameBootstrap extends Component {
         this.views.set(part.id, view);
     }
 
-    private buildSocketPad(socketId: string, position: V3): void {
+    private buildSocketPad(socket: LevelData['sockets'][number], position: V3): void {
+        const socketId = socket.id;
         const pad = this.track(new Node(`接口-${socketId}`));
         pad.layer = Layers.Enum.DEFAULT;
         pad.setParent(this.node);
@@ -476,10 +529,13 @@ export class GameBootstrap extends Component {
         const base = new GeometryBuilder();
         base.add({ geometry: primitiveCyl(0.5, 0.56, 0.08, 28) });
         this.addMeshNode(pad, '底座', base.build(), lib.brass(2));
-        const material = lib.glow(CYAN, 0.9);
+        // 不能放东西的接口（电源起点/终点）只是黄铜座，不做青色圆环，避免被当成可安装位置
+        if (socket.accepts.length === 0) { this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2])); return; }
+        // 待机时圆环很暗：拖动零件时才亮起放大，平时不和其它东西抢视线
+        const material = lib.glow(CYAN, 0.35);
         this.padMaterials.set(socketId, material);
         const ring = new GeometryBuilder();
-        ring.add({ geometry: primitiveTorus(0.4, 0.045) });
+        ring.add({ geometry: primitiveTorus(0.42, 0.06) });
         const ringNode = this.addMeshNode(pad, '环', ring.build(), material, false).node;
         ringNode.setPosition(0, 0.07, 0);
         this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2]));
@@ -490,10 +546,8 @@ export class GameBootstrap extends Component {
         node.layer = Layers.Enum.DEFAULT;
         node.setParent(this.node);
         const lib = this.lib as MaterialLibrary;
-        const b = new GeometryBuilder();
-        b.add({ geometry: primitiveSphere(0.17, 14) });
-        b.add({ geometry: primitiveTorus(0.24, 0.03) });
-        this.addMeshNode(node, '标记', b.build(), lib.glow(CYAN, 1.4), false);
+        // 标记本身画在界面层（见 syncBeacons），这里只保留一个世界坐标锚点；场景内不再放模型，避免被遮挡
+        void lib;
         const view = node.addComponent(ConnectionView);
         view.bind(connectionId, position);
         this.markers.set(connectionId, view);
@@ -505,10 +559,12 @@ export class GameBootstrap extends Component {
         const cameraNode = this.node.scene.getChildByName('Main Camera');
         if (!cameraNode) throw new Error('场景缺少 Main Camera 节点');
         const camera = cameraNode.getComponent(Camera);
+        this.camera = camera;
         const rig = this.node.addComponent(CameraRig);
         rig.bind(cameraNode, camera);
         // 构图按设计稿：岛体落在画面下 1/3，塔身占据中上部，上方留白给天空
-        rig.focus(new Vec3(0, 3.0, 0.2), ISLAND_RADIUS + 0.4, ISLAND_RADIUS + 0.5, 4.3);
+        // 取景：叶轮顶端落在顶部文字下方，岛底落在提示文字上方，断桥一行不被按钮遮挡
+        rig.focus(new Vec3(0, 3.6, 0.5), ISLAND_RADIUS + 0.15, ISLAND_RADIUS + 0.6, 3.3);
         this.rig = rig;
     }
 

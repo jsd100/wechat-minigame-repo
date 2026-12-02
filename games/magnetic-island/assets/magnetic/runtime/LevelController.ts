@@ -1,21 +1,47 @@
 // 关卡控制器：唯一持有 AssemblyState。把手势翻译成 core Action（经 controller-map 判定），
 // 动画期间 busy=true；撤销/重开/启动/磁极切换也在这里收口。表现交给 GameBootstrap 注入的视图。
 import { _decorator, Component, Vec3 } from 'cc';
-import { applyAction, attach, createAssembly, detach, detachableConnections, legalSocketsFor, undo, reset, metrics } from '../core/assembly';
+import { applyAction, attach, createAssembly, detach, detachableConnections, legalSocketsFor, release, undo, reset, metrics } from '../core/assembly';
 import type { Action, AssemblyState } from '../core/assembly';
 import { activationAllowed, gestureToAction, usedAlternateBuild } from '../core/controller-map';
 import type { MagnetMode } from '../core/controller-map';
 import { attractableParts } from '../core/magnet';
 import { evaluateStructure, structurePassed } from '../core/structure';
-import type { LevelData, SocketDef } from '../core/level-types';
+import type { GoalDef, LevelData, SocketDef } from '../core/level-types';
 import type { ConnectionView } from './ConnectionView';
 import type { HudController } from './HudController';
 import type { InstallPreview } from './InstallPreview';
 import type { MagnetController } from './MagnetController';
 import type { ActivationSequence } from './ActivationSequence';
+import type { GoalProp } from './visual/goal-prop';
 import type { PartView } from './PartView';
 
 const { ccclass } = _decorator;
+
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+
+/** 每个目标的玩家可读名称与进度，如“桥面 1/3”。 */
+function goalProgress(goal: GoalDef, state: AssemblyState): { name: string; done: number; total: number } {
+    const filled = goal.socketIds.filter((id) => state.installed.some((i) => i.socketId === id)).length;
+    const name = goal.type === 'bridge' ? '桥面' : goal.type === 'counterweight' ? '配重' : '中继';
+    return { name, done: filled, total: goal.socketIds.length };
+}
+
+/** 顶部进度行：多个目标按“或/且”连接。 */
+export function describeProgress(state: AssemblyState): string {
+    const joiner = (state.level.goalMode ?? 'all') === 'any' ? ' 或 ' : ' · ';
+    return state.level.goals.map((g) => { const p = goalProgress(g, state); return `${p.name} ${p.done}/${p.total}`; }).join(joiner);
+}
+
+/** 分步提示：只告诉玩家下一步该做什么，一句话。 */
+export function hintFor(state: AssemblyState): string {
+    const installedAll = state.level.goals.every((g) => goalProgress(g, state).done === goalProgress(g, state).total);
+    const loose = Object.values(state.status).filter((s) => s === 'detached' || s === 'carried').length;
+    if (installedAll) return '路修好了，按「启动」';
+    if (loose > 0) return '把发光的零件拖进圆环';
+    if (detachableConnections(state).length > 0) return '点亮红色圆点，拆下零件';
+    return '';
+}
 
 /** core 的英文判定原因 → 玩家可读中文。 */
 export function describeReason(reason?: string): string {
@@ -38,6 +64,12 @@ export interface LevelVisuals {
     magnet: MagnetController;
     preview: InstallPreview;
     sequence: ActivationSequence;
+    /** 目标道具（断桥/运输车/导线），通关演出用。 */
+    goal: GoalProp | null;
+    /** 场景中是否有被拆下的零件：决定磁力光带是否显示。 */
+    setMagnetActive(active: boolean): void;
+    /** 通关后风机恢复运转。 */
+    setRestored(restored: boolean): void;
     /** 状态整体回退（撤销/重开）后由 GameBootstrap 重建场景。 */
     rerender(state: AssemblyState): void;
 }
@@ -52,7 +84,7 @@ export class LevelController extends Component {
     private dragging: string | null = null;
     private pending = 0;
 
-    bind(level: LevelData, visuals: LevelVisuals): void {
+    bind(level: LevelData, visuals: LevelVisuals, chapterNo = 1): void {
         this.state = createAssembly(level);
         this.visuals = visuals;
         this.mode = 'attract';
@@ -61,7 +93,10 @@ export class LevelController extends Component {
         visuals.hud.setMode(this.mode);
         visuals.hud.hideResult();
         visuals.hud.setBusy(false);
-        visuals.hud.setTitle(`${level.title}`);
+        visuals.hud.setGoal(level.brief ?? level.title);
+        // 磁极切换只在关卡确实需要“推开”操作时出现（存在一开始就散落、会碍事的零件）
+        visuals.hud.setModeVisible(level.parts.some((p) => !level.connections.some((c) => c.a === p.id || c.b === p.id)));
+        visuals.hud.showIntro(`第${CN_NUM[Math.min(chapterNo - 1, CN_NUM.length - 1)]}章`, level.title);
         this.syncHud();
     }
 
@@ -86,10 +121,17 @@ export class LevelController extends Component {
 
     private syncHud(): void {
         if (!this.state || !this.visuals) return;
-        const m = metrics(this.state);
-        this.visuals.hud.setStatus(`已拆 ${m.detachedCount} 处 · 最少 ${m.minDetach} 处`);
+        const hud = this.visuals.hud;
+        hud.setProgress(describeProgress(this.state));
+        hud.setHint(this.state.level.coach ? hintFor(this.state) : '');
+        hud.setUndoEnabled(this.state.history.length > 0 && !this.state.busy);
+        const ready = this.state.level.goals.every((g) => goalProgress(g, this.state).done === g.socketIds.length);
+        hud.setActivateReady(ready && !this.state.busy);
         this.visuals.magnet.sync(attractableParts(this.state), this.state.repelled);
         this.visuals.preview.clear();
+        this.visuals.setMagnetActive(
+            Object.values(this.state.status).some((s) => s === 'detached' || s === 'carried'),
+        );
     }
 
     // ─── 手势 ───
@@ -170,7 +212,15 @@ export class LevelController extends Component {
         const nearest = this.visuals.preview.showSockets(sockets, world);
         this.visuals.preview.clear();
         const action = gestureToAction({ kind: 'drop-part', partId, socketId: nearest }, this.state);
-        if (!action) return; // 未落在接口：保持 carried，玩家可继续拖动
+        if (!action) {
+            // 未落在接口：松手即放开，零件回到“已拆下”继续悬浮，不会卡在手里
+            if (this.state.status[partId] === 'carried') {
+                this.state = release(this.state, partId);
+                view.setStatus('detached');
+                this.syncHud();
+            }
+            return;
+        }
         this.state = applyAction(this.state, action);
         const socketPosition = this.visuals.socketPositions.get(nearest as string);
         this.beginAnimations(1);
@@ -183,7 +233,7 @@ export class LevelController extends Component {
     toggleMode(): void {
         this.mode = this.mode === 'attract' ? 'repel' : 'attract';
         this.visuals?.hud.setMode(this.mode);
-        this.visuals?.hud.setStatus(this.mode === 'repel' ? '排斥模式：点选要推开的零件' : '吸引模式：拖动零件到接口');
+        this.visuals?.hud.setHint(this.mode === 'repel' ? '点一下碍事的零件，把它推开' : '把发光的零件拖进圆环');
     }
 
     undoLast(): void {
@@ -212,19 +262,29 @@ export class LevelController extends Component {
         }
         this.setBusy(true);
         this.visuals.preview.clear();
+        this.visuals.hud.setHint('');
+        if (passed) this.visuals.setRestored(true);
         this.visuals.sequence.play(results, goalParts, goalSockets, passed, (ok) => {
             if (ok) {
-                const m = metrics(this.state as AssemblyState);
-                const alternate = usedAlternateBuild(this.state as AssemblyState);
-                const lines = [`拆解 ${m.detachedCount} 处（最少 ${m.minDetach} 处）`, alternate ? '★ 替代构筑：用“废料”完成了目标' : ''];
-                this.visuals?.hud.showResult('区域恢复运转', lines.filter(Boolean).join('\n'), true);
-                this.visuals?.hud.setNextEnabled(true);
+                // 先让目标道具完成演出（运输车过桥 / 导线亮起），再弹出结算
+                const goal = this.visuals?.goal;
+                if (goal) { goal.play(true, () => this.finishLevel()); return; }
             } else {
                 const failed = results.filter((r) => !r.ok).map((r) => describeReason(r.reason)).join('；');
                 this.setBusy(false);
-                this.visuals?.hud.setStatus(`未通过：${failed}。可继续调整后再次启动`);
+                this.visuals?.hud.setHint(`没通过：${failed}。调整后再启动`);
             }
         });
+    }
+
+    /** 通关演出结束：显示结算。 */
+    private finishLevel(): void {
+        if (!this.state || !this.visuals) return;
+        const m = metrics(this.state);
+        const alternate = usedAlternateBuild(this.state);
+        const lines = [this.state.level.brief ?? '区域恢复运转', `拆解 ${m.detachedCount} 处（最少 ${m.minDetach} 处）`, alternate ? '★ 用“废料”完成了目标' : ''];
+        this.visuals.hud.showResult('区域恢复运转', lines.filter(Boolean).join('\n'), true);
+        this.visuals.hud.setNextEnabled(true);
     }
 
     /** 供 InputRouter 判定：只有 detached/carried 零件可被拖动命中。 */

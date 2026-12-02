@@ -44,13 +44,14 @@ export function buildFloatingRocks(): { grass: Mesh; rock: Mesh } {
 }
 
 /** 草丛：三组交叉面片，正反双面，合并成一个 Mesh（alpha test）。 */
-export function buildTufts(count: number): Mesh {
+export function buildTufts(count: number, exclude?: (x: number, z: number) => boolean): Mesh {
     const b = new GeometryBuilder();
     const rnd = seededRandom(21);
     const quad: IGeometry = primitives.quad();
     for (let i = 0; i < count; i += 1) {
         const a = rnd() * Math.PI * 2; const r = Math.sqrt(rnd()) * (ISLAND_RADIUS - 0.25);
         const s = 0.17 + rnd() * 0.14;
+        if (exclude?.(Math.cos(a) * r, Math.sin(a) * r)) continue;
         const p = v(Math.cos(a) * r, GRASS_TOP_Y + s / 2 - 0.02, Math.sin(a) * r);
         for (let k = 0; k < 3; k += 1) {
             const yaw = (k / 3) * 180 + rnd() * 40;
@@ -62,11 +63,12 @@ export function buildTufts(count: number): Mesh {
 }
 
 /** 小花：白色/淡黄小方块散在草地上。 */
-export function buildFlowers(count: number): Mesh {
+export function buildFlowers(count: number, exclude?: (x: number, z: number) => boolean): Mesh {
     const b = new GeometryBuilder();
     const rnd = seededRandom(33);
     for (let i = 0; i < count; i += 1) {
         const a = rnd() * Math.PI * 2; const r = Math.sqrt(rnd()) * (ISLAND_RADIUS - 0.5);
+        if (exclude?.(Math.cos(a) * r, Math.sin(a) * r)) continue;
         b.add({ geometry: box(0.08, 0.03, 0.08), position: v(Math.cos(a) * r, GRASS_TOP_Y + 0.2, Math.sin(a) * r), rotation: v(0, rnd() * 90, 0) });
     }
     return b.build();
@@ -77,12 +79,13 @@ export interface PileEnamel { cream: GeometryBuilder; teal: GeometryBuilder; cor
 /** 机器山：齿轮、滚轮、管道、铆钉搪瓷箱堆在塔基周围，合并进 brass + 三色 enamel builder。 */
 export function machinePile(brass: GeometryBuilder, enamel: PileEnamel, center: Vec3, radius: number, count = 46): void {
     // 底层：大块铆钉搪瓷箱堆叠成山体（设计稿的“机器山”主体）
+    // 几块大箱体即可读成“机器山”；数量多了会变成一片碎亮点，把可操作零件淹没。
     const rnd0 = seededRandom(5);
     const enamels0 = [enamel.cream, enamel.teal, enamel.coral];
-    for (let i = 0; i < 16; i += 1) {
-        const a = (i / 16) * Math.PI * 2 + rnd0() * 0.3; const r = radius * (0.25 + rnd0() * 0.55);
-        const w = 0.7 + rnd0() * 0.5; const h = 0.5 + rnd0() * 0.35; const d = 0.6 + rnd0() * 0.4;
-        const x = center.x + Math.cos(a) * r; const z = center.z + Math.sin(a) * r * 0.8; const y = center.y + h / 2;
+    for (let i = 0; i < 9; i += 1) {
+        const a = (i / 9) * Math.PI * 2 + rnd0() * 0.3; const r = radius * (0.3 + rnd0() * 0.5);
+        const w = 0.9 + rnd0() * 0.5; const h = 0.6 + rnd0() * 0.4; const d = 0.8 + rnd0() * 0.4;
+        const x = center.x + Math.cos(a) * r; const z = center.z + Math.sin(a) * r * 0.8 - 0.25; const y = center.y + h / 2;
         brass.begin(v(x, y, z), v(0, rnd0() * 180, 0));
         brass.add({ geometry: box(w + 0.08, h + 0.08, d + 0.08) });
         brass.end();
