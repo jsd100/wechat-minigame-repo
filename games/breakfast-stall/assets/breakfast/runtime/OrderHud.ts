@@ -11,7 +11,6 @@ import { FOOD_NAMES } from './StallArt';
 interface HudOptions {
     unlocked: number;
     notice: string;
-    curtain: boolean;
 }
 
 export type DialogView =
@@ -58,9 +57,10 @@ export class OrderHud {
     private readonly overlayRoot: Node;
     private drawRoot: Node;
     private dialogCard?: Node;
-    private helpStamp?: Node;
+    private helpNote?: Node;
     private helpBadge?: Sprite;
     private badgeFrame?: SpriteFrame;
+    private noteFrame?: SpriteFrame;
     private readonly helpFoods = new Map<string, Node>();
 
     constructor(root: Node) {
@@ -86,6 +86,7 @@ export class OrderHud {
         this.icons.forEach((icon) => icon.destroy());
         this.icons.clear();
         this.badgeFrame?.destroy();
+        this.noteFrame?.destroy();
     }
 
     setHelpBadge(texture: Texture2D): void {
@@ -93,6 +94,20 @@ export class OrderHud {
         this.badgeFrame = new SpriteFrame();
         this.badgeFrame.reset({ texture });
         if (this.helpBadge) this.helpBadge.spriteFrame = this.badgeFrame;
+    }
+
+    setHelpNote(texture: Texture2D): void {
+        this.noteFrame?.destroy();
+        this.noteFrame = new SpriteFrame();
+        this.noteFrame.reset({ texture });
+        if (this.helpNote) this.attachHelpNote(this.helpNote);
+    }
+
+    private attachHelpNote(note: Node): void {
+        const sprite = note.getComponent(Sprite) ?? note.addComponent(Sprite);
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.spriteFrame = this.noteFrame ?? null;
+        note.getComponent(UITransform).setContentSize(46, 51);
     }
 
     hit(x: number, y: number): HudAction | 'ignore' | null {
@@ -154,14 +169,6 @@ export class OrderHud {
         }
         if (state.level.id < options.unlocked && !done) {
             this.button({ x: inner * .39, y: cardY - 69, w: 103, h: 34, action: { type: 'next' } }, '下一关 ›', 'compact');
-        }
-
-        if (done && options.curtain) {
-            this.panel(0, 9, 149, 121, darkJade, jade, 19);
-            this.panel(0, 12, 139, 113, paper, '#d19f71', 14);
-            this.panel(0, 25, 61, 58, '#fbe5c0', seal, 12, 2);
-            this.label('齐', 0, 25, 39, seal, 85, true, true);
-            this.label('热乎出摊', 0, -24, 16, seal, 100, true);
         }
     }
 
@@ -242,7 +249,7 @@ export class OrderHud {
         this.label('小摊设置', -7, 68, 30, seal, 247, true, true, left);
         for (const row of [
             { title: '声音', y: 7, enabled: options.sound, detail: options.sound ? '开启 · 点食物、打包时有声音' : '关闭 · 安静开摊', action: { type: 'sound' } as const },
-            { title: '动效', y: -60, enabled: !options.reduceMotion, detail: options.reduceMotion ? '精简 · 直接显示交互结果' : '完整 · 食物飞入、落碟、盖印', action: { type: 'motion' } as const },
+            { title: '动效', y: -60, enabled: !options.reduceMotion, detail: options.reduceMotion ? '精简 · 直接显示交互结果' : '完整 · 食物落袋、封袋贴便签', action: { type: 'motion' } as const },
         ]) {
             this.panel(0, row.y, 269, 59, '#fff7df', '#cda979', 12);
             this.label(row.title, -20, row.y + 10, 18, darkJade, 207, true, false, left);
@@ -326,14 +333,10 @@ export class OrderHud {
         this.panel(128, 57, 56, 2, '#ad7e53', '#ad7e53', 0).angle = 5;
         this.label('打包袋', 128, -13, 14, darkJade, 76);
 
-        const stamp = this.helpStamp = this.node(128, 35);
-        stamp.angle = 12;
-        const parent = this.drawRoot;
-        this.drawRoot = stamp;
-        this.ellipse(0, 0, 19, 19, '#efcb97', seal);
-        this.label('齐', 0, 0, 22, seal, 36, true, true);
-        this.drawRoot = parent;
-        stamp.active = done;
+        const note = this.helpNote = this.node(demoPositions.bag.x, demoPositions.bag.y);
+        note.angle = -6;
+        this.attachHelpNote(note);
+        note.active = done && Boolean(this.noteFrame);
     }
 
     private ellipse(x: number, y: number, rx: number, ry: number, fill: string, stroke: string): void {
@@ -363,10 +366,15 @@ export class OrderHud {
                 sequence.call(() => this.moveHelpFood(event.foodId, target, .35, .26)).delay(.35);
             } else if (event.type === 'sealed' && event.orderId === 'A') {
                 sequence.call(() => {
-                    const stamp = this.helpStamp!;
-                    stamp.active = true;
-                    stamp.setScale(1.4, 1.4, 1);
-                    tween(stamp).to(.19, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+                    const note = this.helpNote;
+                    if (note && this.noteFrame) {
+                        const home = demoPositions.bag;
+                        note.active = true;
+                        note.setPosition(home.x, home.y + 38, 0);
+                        note.setScale(.8, .8, 1);
+                        tween(note).to(.18, { position: new Vec3(home.x, home.y, 0), scale: new Vec3(1, 1, 1) },
+                            { easing: 'backOut' }).start();
+                    }
                     cue('sealed');
                 }).delay(.20);
             }
@@ -407,7 +415,7 @@ export class OrderHud {
         this.clearChildren(this.overlayRoot);
         this.dialogCard = undefined;
         this.modal = undefined;
-        this.helpStamp = undefined;
+        this.helpNote = undefined;
         this.helpBadge = undefined;
         this.helpFoods.clear();
     }

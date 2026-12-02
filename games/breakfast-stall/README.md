@@ -73,4 +73,17 @@ GUI 运行不要求 Node。以下命令仅用于自动验证、命令行构建�
 
 微信验收只使用 `build/wechatgame-breakfast-release/` 的绝对路径。先构建，再检查实际画面、帮助或设置和一条核心操作，保存本轮截图与错误日志；不以触控指令的 `success` 替代画面状态。
 
+2026-12-01 手写便签封袋验收：截图、放大核对与 console 记录保存在 `.tooling/local/breakfast-note-acceptance-20261201/`（忽略目录，仅本机证据）。本轮实际覆盖第 1 关落袋与封袋、多订单双袋与自动续单、精简动效、撤回、重开和帮助演示；构建只用 `build/wechatgame-breakfast-release/`。
+
+### 手写便签素材
+
+`assets/resources/breakfast-art/breakfast-note.png` 由版本化脚本生成，不手工编辑：
+
+```bash
+python3 games/breakfast-stall/tools/bake-breakfast-note.py
+node --test games/breakfast-stall/tools/tests/breakfast-note.test.cjs
+```
+
+脚本用 ImageMagick 合成纸卡、墨绿顶带与手写标题，依赖 `tools/assets/long-cang/` 内的 OFL 授权字库（`Long Cang` 手写体与 Noto Sans SC 顶带小字）；字库许可文件随目录保留，不能只留 PNG。便签在封袋后以后靠式斜立在袋身前，纹理加载失败时控制台警告并保留无便签的封袋终态。
+
 历史验收见 [2026-11-23 迁移验收](../../docs/superpowers/verification/2026-11-23-minigame-monorepo.md)。随机 `.tooling/local/monorepo-migration/` 等目录只保留历史证据，不是日常恢复或复现依赖。

@@ -108,6 +108,21 @@ export class StallArt {
         this.place(parent, '牛皮纸袋', this.mesh('kraft-bag', kraftBag), this.material('kraft-bag', .82, true));
     }
 
+    note(parent: Node, texture: Texture2D): Node {
+        const material = new Material();
+        material.initialize({ effectAsset: this.unlitEffect, technique: 1, defines: { USE_TEXTURE: true } });
+        material.setProperty('mainTexture', texture);
+        this.materials.set('breakfast-note', material);
+        const note = this.place(parent, '手写便签', this.mesh('breakfast-note', notePlane), material);
+        // Leaning display card: the top edge rests toward the sealed fold, the bottom kicks out to
+        // the camera. Facing the camera keeps the handwriting legible while the lean reads as a
+        // receipt propped against the packed bag instead of a billboard floating in front of it.
+        note.setPosition(.02, .40, .42);
+        note.setRotationFromEuler(-37, 0, -4);
+        note.setScale(.68, .59, 1);
+        return note;
+    }
+
     contactShadow(parent: Node, position: Triple, size: Triple): Node {
         const key = 'contact-shadow';
         let material = this.materials.get(key);
@@ -163,6 +178,12 @@ export class StallArt {
 function backdropPlane(): primitives.IGeometry {
     const quad = primitives.quad();
     // The camera-facing quad's default V direction is opposite the imported portrait texture.
+    for (let i = 1; i < quad.uvs.length; i += 2) quad.uvs[i] = 1 - quad.uvs[i];
+    return quad;
+}
+
+function notePlane(): primitives.IGeometry {
+    const quad = primitives.quad();
     for (let i = 1; i < quad.uvs.length; i += 2) quad.uvs[i] = 1 - quad.uvs[i];
     return quad;
 }

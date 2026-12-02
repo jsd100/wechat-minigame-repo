@@ -36,7 +36,6 @@ export class BreakfastGame extends Component {
     private state: GameState;
     private handoff: GameState | null = null;
     private progress: Progress;
-    private curtain = false;
     private dialog?: 'help' | 'settings';
     private helpState = createHelpDemo();
     private helpNotice = '';
@@ -99,6 +98,14 @@ export class BreakfastGame extends Component {
             if (error) console.error('早餐摊背景加载失败', error);
             else this.board.setBackground(texture);
         });
+        resources.load('breakfast-art/breakfast-note/texture', Texture2D, (error, texture) => {
+            if (!this.isValid) return;
+            if (error) console.warn('手写便签加载失败，封袋将继续显示', error);
+            else {
+                this.board.setNoteTexture(texture);
+                this.hud.setHelpNote(texture);
+            }
+        });
         this.audio = this.addComponent(AudioSource);
         resources.loadDir('breakfast-audio', AudioClip, (error, clips) => {
             if (error || !this.isValid) return;
@@ -144,7 +151,6 @@ export class BreakfastGame extends Component {
         this.cancelPresentation();
         this.state = createGame(LEVELS[id - 1]);
         this.notice = '';
-        this.curtain = false;
         this.board.load(this.state.level);
         this.board.render(this.state);
         this.resize();
@@ -183,7 +189,6 @@ export class BreakfastGame extends Component {
                     if (this.progress.reduceMotion && this.busy) {
                         this.cancelPresentation();
                         this.board.render(this.state);
-                        this.curtain = this.state.status === 'won';
                         this.renderHud();
                     }
                     this.renderDialog();
@@ -234,7 +239,6 @@ export class BreakfastGame extends Component {
         this.state = result.state;
         if (action.type === 'restart' || action.type === 'undo') {
             this.cancelPresentation();
-            this.curtain = false;
             this.board.render(this.state);
             this.renderHud();
             return;
@@ -259,7 +263,6 @@ export class BreakfastGame extends Component {
             if (generation !== this.version) return;
             this.busy = false;
             this.handoff = null;
-            this.curtain = this.state.status === 'won';
             this.renderHud();
         }, (orderId) => {
             if (generation !== this.version) return;
@@ -330,7 +333,6 @@ export class BreakfastGame extends Component {
     private onShow(): void {
         if (!this.state) return;
         this.background = false;
-        this.curtain = this.state.status === 'won';
         this.board.render(this.state);
         this.resize();
     }
@@ -345,7 +347,7 @@ export class BreakfastGame extends Component {
 
     private renderHud(): void {
         this.hud.render(this.handoff ?? this.state, {
-            unlocked: this.progress.unlocked, notice: this.notice, curtain: this.curtain,
+            unlocked: this.progress.unlocked, notice: this.notice,
         });
     }
 

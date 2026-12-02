@@ -8,11 +8,6 @@ type Profile = readonly (readonly [height: number, radius: number])[];
 const TAU = Math.PI * 2;
 const teal: RGB = [0.065, 0.37, 0.32];
 
-function random(a: number, b = 0): number {
-    const value = Math.sin(a * 127.1 + b * 311.7 + 7.13) * 43758.5453123;
-    return value - Math.floor(value);
-}
-
 function shade(color: RGB, amount: number): RGB {
     return color.map((channel) => Math.max(0, Math.min(1, channel * amount))) as unknown as RGB;
 }
@@ -126,10 +121,12 @@ export function kraftBag(): primitives.IGeometry {
         const [h, r] = profile(sides, v);
         const a = u * TAU;
         const bound = (n: number) => Math.sign(n) * Math.pow(Math.abs(n), .34);
-        const crinkle = (.009 + h * .013) * Math.sin(a * 13 + 11 * h);
-        const grain = .90 + random(Math.round(u * 64), Math.round(v * 42)) * .12;
-        const gusset = .021 * Math.sin(a * 6) * Math.sin(v * 14);
-        return [[bound(Math.cos(a)) * (.43 * r + crinkle), h + gusset,
+        const crinkle = .0025 * Math.sin(a * 6 + 5 * h);
+        const gusset = .007 * Math.sin(a * 4) * Math.sin(v * 10);
+        const x = bound(Math.cos(a)) * (.43 * r + crinkle);
+        const y = h + gusset;
+        const grain = .94 + .09 * Math.cos(x * 7) - .035 * y;
+        return [[x, y,
             bound(Math.sin(a)) * (.26 * r + crinkle)], shade([.88, .67, .435], grain)];
     });
     return mesh.build();

@@ -1,6 +1,7 @@
 import { Camera, EffectAsset, geometry, gfx, Mesh, MeshRenderer, Node, Texture2D, Tween, tween, Vec3 } from 'cc';
-import type { ActionResult, Food, GameEvent, GameState, Level } from '../core/types';
+import type { ActionResult, GameEvent, GameState, Level } from '../core/types';
 import { boardDepthOffset, projectYBounds } from './board-spacing';
+import { PACKAGE_BAG_ANCHOR, bagPresentation, packagePhase, packageTarget } from './packaging-presentation';
 import { FOOD_SIZE, StallArt } from './StallArt';
 
 const TRAY_DEPTH = 3.91;
@@ -10,6 +11,7 @@ const TRAY_LIP_HEIGHT = .05;
 const TRAY_LABEL_CLEARANCE = 18;
 const TRAY_DEPTH_RATIO = .78;
 const PLATE_HEIGHT = .09;
+const FOLD_OPEN = -52;
 const packedScale = new Vec3(0.08, 0.08, 0.08);
 const boardScale = new Vec3(1, 1, 1);
 
@@ -22,6 +24,13 @@ interface FoodDisplay {
     readonly marker: Node;
     readonly markerScale: Vec3;
     readonly shadow: Node;
+}
+
+interface BagDisplay {
+    readonly node: Node;
+    readonly fold: Node;
+    note?: Node;
+    noteHome?: { position: Vec3; scale: Vec3 };
 }
 
 export class StallBoard {
@@ -38,7 +47,8 @@ export class StallBoard {
     private trayTop = 0;
     private readonly trayPositions = [new Vec3(-TRAY_SPACING, .204, TRAY_DEPTH), new Vec3(TRAY_SPACING, .204, TRAY_DEPTH)];
     private readonly stagedScale = new Vec3(.70, .70, .70);
-    private readonly bags = new Map<string, { node: Node; fold: Node; stamp: Node }>();
+    private readonly bags = new Map<string, BagDisplay>();
+    private noteTexture: Texture2D | null = null;
     reducedMotion = false;
 
     constructor(private readonly root: Node, private readonly camera: Camera, effect: EffectAsset, unlit: EffectAsset,
@@ -47,12 +57,16 @@ export class StallBoard {
         this.cameraUp = Vec3.transformQuat(new Vec3(), Vec3.UNIT_Y, camera.node.worldRotation);
         this.counter = this.makeCounter();
         this.foodRoot.setParent(root);
-        this.bags.set('A', this.makeBag(-0.58));
-        this.bags.set('B', this.makeBag(0.58));
+        this.bags.set('A', this.makeBag(-PACKAGE_BAG_ANCHOR.x));
+        this.bags.set('B', this.makeBag(PACKAGE_BAG_ANCHOR.x));
     }
 
     setBackground(texture: Texture2D): void {
         this.art.setBackground(texture);
+    }
+
+    setNoteTexture(texture: Texture2D): void {
+        this.noteTexture = texture;
     }
 
     resizeBackground(width: number, height: number): void {
@@ -156,8 +170,11 @@ export class StallBoard {
             entry.node.setScale(tray >= 0 ? this.stagedScale : boardScale);
         }
         for (const [id, bag] of this.bags) {
-            const remaining = state.remainingByOrder[id];
-            bag.node.active = Boolean(remaining) && !(Object.keys(remaining) as Food['kind'][]).some((kind) => remaining[kind] > 0);
+            const { visible, foldClosed, noteVisible } = bagPresentation(state, id);
+            bag.node.active = visible;
+            bag.fold.setRotationFromEuler(foldClosed ? 0 : FOLD_OPEN, 0, 0);
+            const note = noteVisible ? this.ensureNote(id) : bag.note;
+            if (note) note.active = noteVisible;
         }
     }
 
@@ -168,23 +185,41 @@ export class StallBoard {
             return;
         }
 
+        const phase = packagePhase(result.events, this.reducedMotion);
         const timeline = tween(this.foodRoot);
-        for (const event of result.events) {
-            switch (event.type) {
-                case 'toOrder':
-                case 'toTray': {
-                    const duration = event.type === 'toTray' ? .28 : .22;
-                    timeline.call(() => this.animateFood(event, result.state, duration)).delay(duration);
+        for (const step of phase.steps) {
+            switch (step.kind) {
+                case 'arm': {
+                    timeline.call(() => {
+                        const bag = this.bags.get(step.orderId);
+                        if (bag) bag.node.active = true;
+                    });
+                    break;
+                }
+                case 'food': {
+                    const duration = .22;
+                    timeline.call(() => this.animateFood(
+                        { type: 'toOrder', foodId: step.foodId, orderId: step.orderId }, result.state, duration))
+                        .delay(duration);
+                    break;
+                }
+                case 'tray': {
+                    const duration = .28;
+                    timeline.call(() => this.animateFood({ type: 'toTray', foodId: step.foodId }, result.state, duration))
+                        .delay(duration);
                     break;
                 }
                 case 'revealed':
-                    timeline.call(() => this.highlight([event.foodId]));
+                    timeline.call(() => this.highlight([step.foodId]));
                     break;
-                case 'sealed':
+                case 'seal':
                     timeline.call(() => {
-                        this.animateSeal(event.orderId);
-                        onSeal(event.orderId);
+                        this.animateSeal(step.orderId);
+                        onSeal(step.orderId);
                     }).delay(.20);
+                    break;
+                case 'note':
+                    timeline.call(() => this.animateNote(step.orderId)).delay(.18);
                     break;
             }
         }
@@ -199,7 +234,16 @@ export class StallBoard {
         if (!entry) return;
         entry.shadow.active = false;
         const tray = state.stagedFoodIds.indexOf(move.foodId);
-        const target = tray >= 0 ? this.trayPositions[tray] : new Vec3(move.type === 'toOrder' && move.orderId === 'B' ? 1.15 : -1.15, 2.53, -1.75);
+        let target: Vec3;
+        if (tray >= 0) {
+            target = this.trayPositions[tray];
+        } else if (move.type === 'toOrder') {
+            const landing = packageTarget(move.orderId);
+            target = landing ? new Vec3(...landing)
+                : new Vec3(0, PACKAGE_BAG_ANCHOR.mouthY, PACKAGE_BAG_ANCHOR.z);
+        } else {
+            target = entry.home;
+        }
         const peak = entry.node.position.clone().lerp(target, 0.4);
         peak.y += 0.53;
         const flight = tween(entry.node)
@@ -219,12 +263,31 @@ export class StallBoard {
         const bag = this.bags.get(orderId);
         if (!bag) return;
         bag.node.active = true;
-        bag.fold.setRotationFromEuler(-64, 0, 0);
+        bag.fold.setRotationFromEuler(FOLD_OPEN, 0, 0);
         tween(bag.fold).to(.13, { eulerAngles: new Vec3(8, 0, 0) }, { easing: 'quadOut' })
             .to(.07, { eulerAngles: new Vec3(0, 0, 0) }, { easing: 'quadInOut' }).start();
-        const stamped = bag.stamp.scale.clone();
-        bag.stamp.setScale(0, 0, stamped.z);
-        tween(bag.stamp).delay(.08).to(.12, { scale: stamped }, { easing: 'backOut' }).start();
+    }
+
+    private animateNote(orderId: string): void {
+        const note = this.ensureNote(orderId);
+        if (!note) return;
+        const bag = this.bags.get(orderId)!;
+        const home = bag.noteHome!;
+        note.active = true;
+        note.setPosition(home.position.x, home.position.y + .55, home.position.z);
+        note.setScale(home.scale.x * .78, home.scale.y * .78, 1);
+        tween(note).to(.17, { position: home.position, scale: home.scale }, { easing: 'backOut' }).start();
+    }
+
+    private ensureNote(orderId: string): Node | null {
+        const bag = this.bags.get(orderId);
+        if (!bag || !this.noteTexture) return null;
+        if (!bag.note) {
+            const note = this.art.note(bag.node, this.noteTexture);
+            bag.note = note;
+            bag.noteHome = { position: note.position.clone(), scale: note.scale.clone() };
+        }
+        return bag.note;
     }
 
     highlight(ids: readonly string[]): void {
@@ -254,9 +317,14 @@ export class StallBoard {
         }
         for (const bag of this.bags.values()) {
             Tween.stopAllByTarget(bag.fold);
-            bag.fold.setRotationFromEuler(0, 0, 0);
-            Tween.stopAllByTarget(bag.stamp);
-            bag.stamp.setScale(.135, .065, .010);
+            bag.fold.setRotationFromEuler(FOLD_OPEN, 0, 0);
+            if (bag.note) {
+                Tween.stopAllByTarget(bag.note);
+                if (bag.noteHome) {
+                    bag.note.setPosition(bag.noteHome.position);
+                    bag.note.setScale(bag.noteHome.scale);
+                }
+            }
         }
     }
 
@@ -287,17 +355,16 @@ export class StallBoard {
         return projectYBounds(positions, this.cameraUp.y, this.cameraUp.z * depthScale);
     }
 
-    private makeBag(x: number): { node: Node; fold: Node; stamp: Node } {
+    private makeBag(x: number): BagDisplay {
         const node = new Node('纸袋');
         node.setParent(this.counter);
-        node.setPosition(x, .01, 1.28);
+        node.setPosition(x, .01, PACKAGE_BAG_ANCHOR.z);
         this.art.contactShadow(node, [.075, -.003, .076], [1.3, 1, .82]);
         this.art.bag(node);
-        this.art.piece(node, 'box', '#f5d8a0', [0, .30, .257], [.27, .20, .018]);
-        const stamp = this.art.piece(node, 'box', '#a15037', [0, .30, .268], [.135, .065, .010]);
         const fold = this.art.piece(node, 'box', '#f1c897', [0, .638, .04], [.657, .044, .382]);
+        fold.setRotationFromEuler(FOLD_OPEN, 0, 0);
         node.active = false;
-        return { node, fold, stamp };
+        return { node, fold };
     }
 
 }

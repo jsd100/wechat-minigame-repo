@@ -20,7 +20,7 @@ function checkSpawn(result, command) {
 try {
     const runtimeModules = [
         'progress', 'TapSequence', 'order-presentation', 'FoodRelief', 'food-contours',
-        'hud-hit', 'help-demo', 'footer-layout', 'BreakfastMesh', 'board-spacing',
+        'hud-hit', 'help-demo', 'footer-layout', 'BreakfastMesh', 'board-spacing', 'packaging-presentation',
     ];
     const sources = [
         path.join(projectDir, 'tests/types/cc.d.ts'),
