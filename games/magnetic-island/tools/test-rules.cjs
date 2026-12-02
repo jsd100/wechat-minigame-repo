@@ -21,7 +21,7 @@ const listTs = (folder) => readdirSync(path.join(sourceDir, folder))
     .filter((file) => file.endsWith('.ts'))
     .map((file) => path.join(sourceDir, folder, file));
 try {
-    const runtimeModules = [];
+    const runtimeModules = ['palette'];
     const sources = [
         path.join(projectDir, 'tests/types/cc.d.ts'),
         ...listTs('core'),
