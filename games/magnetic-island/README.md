@@ -137,3 +137,10 @@ npm run dev:cocos:magnetic
 验证：typecheck 0 错误、规则测试 44/44、`npm run check` 通过、模拟器 Console 0 error；第 1 关、第 3 关截图确认场景完整。未覆盖：本轮没有重走触摸流程（只改了材质和天空贴图）；真机未测。
 
 材质上仍未做到、可继续的方向：① 黄铜的真实反光需要自定义着色器（在着色器里按朝向采样一张小的环境贴图），不依赖引擎的环境反射；② 物体落地处缺少接触阴影，塔基箱、运输车、闸门有“悬浮”感；③ 搪瓷件是直角方块，缺少倒角。
+
+### 2026-12-02 真机预览报“源码包超出最大限制”
+
+- **现象**：在微信开发者工具里对 `build/wechatgame` 点预览，报 `source size 5172KB exceed max limit 4MB`。
+- **原因**：`build/wechatgame` 是调试包，引擎 `cocos-js/cc.js` 未压缩（约 3.7 MB），脚本也未压缩，整个目录约 5.4 MB。微信预览和上传限制的是源码包体积，调试包只能用于模拟器。
+- **处理**：真机预览和上传必须使用压缩后的试玩包 `npm run build:magnetic:playtest`，产物在 `build/wechatgame-playtest`（本次重新构建后约 3.0 MB，引擎约 1.5 MB）。构建配置里 AppID 是占位值，构建后需要把产物 `project.config.json` 的 `appid` 改回项目 AppID 才能在开发者工具里打开。
+- **验证**：重新构建试玩包并在模拟器打开，第 1 关画面与调试包一致，Console 0 error。未覆盖：手机扫码后的实际运行效果与帧率，需要用户预览确认。
