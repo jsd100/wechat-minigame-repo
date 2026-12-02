@@ -12,40 +12,32 @@ export class PartView extends Component {
     partId = '';
     /** 输入命中测试用的包围球半径。 */
     hitRadius = 0.7;
-    private baseMaterial: Material | null = null;
+    private glowMaterials: Material[] = [];
     private glowTween: { value: number } | null = null;
 
-    bind(partId: string, body: MeshRenderer, baseMaterial: Material, hitRadius: number): void {
+    /** baseMaterial：零件参与状态辉光的材质（可多张，例如黄铜骨架 + 搪瓷面），需为该零件独占的实例。 */
+    bind(partId: string, body: MeshRenderer, baseMaterial: Material | Material[], hitRadius: number): void {
         this.partId = partId;
-        this.baseMaterial = baseMaterial;
+        this.glowMaterials = Array.isArray(baseMaterial) ? baseMaterial : [baseMaterial];
         this.hitRadius = hitRadius;
-        if (body.sharedMaterials.length === 0) body.setMaterial(baseMaterial, 0);
+        if (body.sharedMaterials.length === 0) body.setMaterial(this.glowMaterials[0], 0);
+    }
+
+    private setGlow(hex: string, scale: number): void {
+        for (const mat of this.glowMaterials) {
+            mat.setProperty('emissive', Color.fromHEX(new Color(), hex));
+            mat.setProperty('emissiveScale', new Vec3(scale, scale, scale));
+        }
     }
 
     private applyGlow(glow: Glow): void {
-        const mat = this.baseMaterial;
-        if (!mat) return;
         this.stopGlowTween();
         switch (glow) {
-            case 'carried':
-                mat.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.magnet.color));
-                mat.setProperty('emissiveScale', new Vec3(0.9, 0.9, 0.9));
-                break;
-            case 'attractable':
-                mat.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.magnet.color));
-                mat.setProperty('emissiveScale', new Vec3(0.35, 0.35, 0.35));
-                break;
-            case 'repelled':
-                mat.setProperty('emissive', Color.fromHEX(new Color(), '#5a5a6e'));
-                mat.setProperty('emissiveScale', new Vec3(0.3, 0.3, 0.3));
-                break;
-            case 'lit':
-                mat.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.magnet.color));
-                mat.setProperty('emissiveScale', new Vec3(1.6, 1.6, 1.6));
-                break;
-            default:
-                mat.setProperty('emissive', Color.fromHEX(new Color(), '#000000'));
-                mat.setProperty('emissiveScale', new Vec3(1, 1, 1));
+            case 'carried': this.setGlow(PALETTE.magnet.color, 0.9); break;
+            case 'attractable': this.setGlow(PALETTE.magnet.color, 0.35); break;
+            case 'repelled': this.setGlow('#5a5a6e', 0.3); break;
+            case 'lit': this.setGlow(PALETTE.magnet.color, 1.6); break;
+            default: this.setGlow('#000000', 1);
         }
     }
 
@@ -76,10 +68,7 @@ export class PartView extends Component {
         this.glowTween = proxy;
         tween(proxy)
             .to(0.5, { value: 1.6 }, {
-                onUpdate: () => {
-                    this.baseMaterial?.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.magnet.color));
-                    this.baseMaterial?.setProperty('emissiveScale', new Vec3(proxy.value, proxy.value, proxy.value));
-                },
+                onUpdate: () => this.setGlow(PALETTE.magnet.color, proxy.value),
             })
             .start();
     }
@@ -89,17 +78,13 @@ export class PartView extends Component {
         this.stopGlowTween();
         const proxy = { value: 0.2 };
         this.glowTween = proxy;
-        const apply = (): void => {
-            this.baseMaterial?.setProperty('emissive', Color.fromHEX(new Color(), PALETTE.coral.color));
-            this.baseMaterial?.setProperty('emissiveScale', new Vec3(proxy.value, proxy.value, proxy.value));
-        };
+        const apply = (): void => this.setGlow(PALETTE.coral.color, proxy.value);
         apply();
         tween(proxy)
             .to(0.25, { value: 1.4 }, { onUpdate: apply })
             .to(0.35, { value: 0.2 }, { onUpdate: apply })
             .call(() => {
-                this.baseMaterial?.setProperty('emissive', Color.fromHEX(new Color(), '#000000'));
-                this.baseMaterial?.setProperty('emissiveScale', new Vec3(1, 1, 1));
+                this.setGlow('#000000', 1);
                 this.glowTween = null;
             })
             .start();

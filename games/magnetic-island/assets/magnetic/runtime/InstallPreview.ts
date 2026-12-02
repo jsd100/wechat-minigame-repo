@@ -4,7 +4,7 @@ import type { SocketDef } from '../core/level-types';
 
 const { ccclass } = _decorator;
 
-const SNAP_DISTANCE = 2.0;
+const SNAP_DISTANCE = 1.3;
 
 @ccclass('InstallPreview')
 export class InstallPreview extends Component {
@@ -18,7 +18,11 @@ export class InstallPreview extends Component {
         this.positions.set(socketId, worldPosition);
     }
 
-    /** 显示合法接口；返回距离 partWorld 最近的合法接口 id（在吸附范围内）或 null。 */
+    /**
+     * 显示合法接口；返回距离 partWorld 最近的合法接口 id（在吸附范围内）或 null。
+     * 吸附按水平（XZ）距离判定：零件在自身高度的水平面上拖动，悬浮零件与地面接口之间
+     * 的垂直落差不应影响能否安装。
+     */
     showSockets(sockets: SocketDef[], partWorld: Vec3): string | null {
         const legal = new Set(sockets.map((s) => s.id));
         for (const [id, pad] of this.pads) {
@@ -36,7 +40,7 @@ export class InstallPreview extends Component {
         for (const s of sockets) {
             const p = this.positions.get(s.id);
             if (!p) continue;
-            const d = Vec3.distance(p, partWorld);
+            const d = Math.hypot(p.x - partWorld.x, p.z - partWorld.z);
             if (d <= nearestDistance) { nearestDistance = d; nearest = s.id; }
         }
         for (const [id, pad] of this.pads) {

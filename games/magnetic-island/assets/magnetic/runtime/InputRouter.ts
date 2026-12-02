@@ -18,7 +18,10 @@ export interface InputRouterCallbacks {
     onDragEnd(partId: string): void;
     /** 短按零件（未拖动）：排斥模式下用于 repel。 */
     onTapPart(partId: string): void;
-    onRotate(direction: 1 | -1): void;
+    /** 拖动中实时旋转：dx 为本次触摸移动的横向像素位移。 */
+    onRotateDelta(dx: number): void;
+    /** 旋转手势结束：flick 为轻扫方向，0 表示慢放。 */
+    onRotateEnd(flick: 1 | -1 | 0): void;
 }
 
 interface DragState {
@@ -30,11 +33,13 @@ interface DragState {
     totalDx: number;
     planeY: number;
     lastPoint: Vec3 | null;
+    depthScale: number;
 }
 
 const TAP_MAX_DISTANCE = 14;
 const TAP_MAX_MS = 400;
 const ROTATE_MIN_DX = 30;
+const FLICK_MAX_MS = 350;
 
 /** 射线-球体求交：返回最近交点距离，未命中返回 -1。dir 需归一化。 */
 export function raySphere(origin: Vec3, dir: Vec3, center: Vec3, radius: number): number {
@@ -121,6 +126,16 @@ export class InputRouter extends Component {
         return new Vec3(ray.o.x + ray.d.x * t, planeY, ray.o.z + ray.d.z * t);
     }
 
+    private depthScaleAt(x: number, y: number, planeY: number): number {
+        const origin = this.planePoint(x, y, planeY);
+        const right = this.planePoint(x + 1, y, planeY);
+        const down = this.planePoint(x, y + 1, planeY);
+        if (!origin || !right || !down) return 1;
+        const rx = Math.hypot(right.x - origin.x, right.z - origin.z);
+        const ry = Math.hypot(down.x - origin.x, down.z - origin.z);
+        return Math.min(1, Math.max(0.25, ry > 1e-6 ? rx / ry : 1));
+    }
+
     private onTouchStart(touch: EventTouch): void {
         if (this.busy() || !this.callbacks) return;
         if (this.drag) this.setCameraLocked(false); // 多指接管时先释放上一手势的相机锁
@@ -137,6 +152,8 @@ export class InputRouter extends Component {
             startTime: Date.now(),
             totalDx: 0,
             planeY: target && intent === 'drag-part' ? target.center.y : 0,
+            // 深度方向压缩比：屏幕横向 1px 与纵向 1px 在拖动平面上对应的世界位移之比
+            depthScale: intent === 'drag-part' && target ? this.depthScaleAt(location.x, location.y, target.center.y) : 1,
             lastPoint: null,
         };
     }
@@ -145,8 +162,10 @@ export class InputRouter extends Component {
         if (!this.drag || !this.callbacks) return;
         const location = touch.getLocation();
         if (this.drag.intent === 'rotate') {
-            this.drag.totalDx += location.x - (this.drag.lastPoint ? this.drag.lastPoint.x : this.drag.startX);
+            const dx = location.x - (this.drag.lastPoint ? this.drag.lastPoint.x : this.drag.startX);
+            this.drag.totalDx += dx;
             this.drag.lastPoint = new Vec3(location.x, location.y, 0);
+            this.callbacks.onRotateDelta(dx);
             return;
         }
         if (this.drag.intent === 'drag-part' && this.drag.id) {
@@ -154,7 +173,13 @@ export class InputRouter extends Component {
             if (!point) return;
             if (this.drag.lastPoint) {
                 const delta = point.clone().subtract(this.drag.lastPoint);
-                if (delta.lengthSqr() > 1e-6) this.callbacks.onDragPart(this.drag.id, delta);
+                // 低俯仰角下地面在屏幕上被压扁，沿视线方向的位移会被放大数倍（竖向几像素就滑出很远）。
+                // 把沿相机水平视线的分量按 depthScale 压缩，使横竖两个方向的手感一致。
+                const f = this.camera.node.forward; const fxz = new Vec3(f.x, 0, f.z).normalize();
+                const depth = Vec3.dot(delta, fxz) * (this.drag.depthScale ?? 1);
+                const perp = delta.subtract(fxz.clone().multiplyScalar(Vec3.dot(delta, fxz)));
+                const scaled = perp.add(fxz.multiplyScalar(depth));
+                if (scaled.lengthSqr() > 1e-7) this.callbacks.onDragPart(this.drag.id, scaled);
             }
             this.drag.lastPoint = point;
         }
@@ -180,7 +205,8 @@ export class InputRouter extends Component {
         }
         if (drag.intent === 'rotate') {
             const total = drag.totalDx + (location.x - (drag.lastPoint ? drag.lastPoint.x : drag.startX));
-            if (Math.abs(total) >= ROTATE_MIN_DX) this.callbacks.onRotate(total > 0 ? 1 : -1);
+            const quick = Date.now() - drag.startTime <= FLICK_MAX_MS;
+            this.callbacks.onRotateEnd(quick && Math.abs(total) >= ROTATE_MIN_DX ? (total > 0 ? 1 : -1) : 0);
         }
     }
 }

@@ -1,7 +1,8 @@
 // 场景引导：按 LevelData 程序化生成浮岛场景，装配相机、输入与核心状态机。
+// 视觉按设计稿 enamel-v1：浅蓝渐变天空、草岩浮岛、黄铜机器山与格构风机塔、三色铆钉搪瓷件、青色磁力光带。
 import {
     _decorator, Camera, Color, Component, DirectionalLight, EffectAsset, Layers, Material, Mesh,
-    MeshRenderer, Node, primitives, utils, Vec3,
+    MeshRenderer, Node, primitives, utils, Vec3, Vec4,
 } from 'cc';
 import { createAssembly } from '../core/assembly';
 import type { AssemblyState } from '../core/assembly';
@@ -12,14 +13,21 @@ import { CameraRig } from './CameraRig';
 import { ConnectionView } from './ConnectionView';
 import { InputRouter } from './InputRouter';
 import type { HitTarget } from './InputRouter';
-import { PALETTE, partMaterial } from './palette';
-import type { MaterialSpec } from './palette';
+import { PALETTE } from './palette';
 import { PartView } from './PartView';
 import { LevelController } from './LevelController';
 import { HudController } from './HudController';
 import { MagnetController } from './MagnetController';
 import { InstallPreview } from './InstallPreview';
 import { ActivationSequence } from './ActivationSequence';
+import { GeometryBuilder } from './visual/geo-builder';
+
+type IGeometry = primitives.IGeometry;
+import { CYAN, ENAMEL, loadMaterials, makeMaterial, makeSkyTexture } from './visual/material-lib';
+import type { MaterialLibrary } from './visual/material-lib';
+import { ISLAND_RADIUS, TOWER_HEIGHT, clock, enamelPanel, gear, house, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
+import { GRASS_TOP_Y, buildFloatingRocks, buildFlowers, buildIslandTop, buildRockBase, buildSwirl, buildTufts, machinePile } from './visual/island-kit';
+import type { PileEnamel } from './visual/island-kit';
 
 const { ccclass, property } = _decorator;
 
@@ -31,11 +39,17 @@ interface LevelLayout {
     anchors: Set<string>;
 }
 
-/** 确定性布局：锚定机体在后排圆环，依附件绕宿主展开，散件在前排，接口按目标分行。 */
+/** 竖屏取景：布局沿 X 压缩，岛体保持圆形，构图与设计稿一致。 */
+const LAYOUT_X_SCALE = 0.72;
+/** 风机塔中心（岛面后排，构图中心）。 */
+const TOWER_CENTER = v(0, GRASS_TOP_Y, -0.9);
+const HIT_RADIUS: Record<PartKind, number> = { panel: 0.8, beam: 0.9, gear: 0.6, weight: 0.5 };
+
+/** 确定性布局：锚定机体坐在塔基机器山上；依附件作为“外壳”悬浮在塔身前方；散件在岛面前沿；接口在草地上成行。 */
 function layoutLevel(level: LevelData): LevelLayout {
     const parts: Record<string, V3> = {};
     const sockets: Record<string, V3> = {};
-    const world: V3 = [0, 0.3, 0];
+    const world: V3 = [0, GRASS_TOP_Y, 0];
     const anchors = new Set<string>();
     for (const c of level.connections) {
         if (c.a === 'world') anchors.add(c.b);
@@ -43,10 +57,17 @@ function layoutLevel(level: LevelData): LevelLayout {
     }
     const anchorList = level.parts.filter((p) => anchors.has(p.id));
     anchorList.forEach((p, i) => {
-        const angle = Math.PI + (i - (anchorList.length - 1) / 2) * 0.9;
-        parts[p.id] = [1.7 * Math.sin(angle), 0.55, 1.7 * Math.cos(angle)];
+        const angle = Math.PI + (i - (anchorList.length - 1) / 2) * 0.8;
+        parts[p.id] = [TOWER_CENTER.x + 1.1 * Math.sin(angle) * LAYOUT_X_SCALE, GRASS_TOP_Y + 1.05, TOWER_CENTER.z + 1.1 * Math.cos(angle)];
     });
-    // 从锚点广度优先，把有连接的零件绕宿主扇形展开。
+    // 从锚点广度优先，把有连接的零件放到宿主前方扇形区（避开塔身背后的盲区）。
+    const kids = new Map<string, PartDef[]>();
+    for (const p of level.parts) {
+        const conn = level.connections.find((c) => c.a === p.id || c.b === p.id);
+        if (!conn || anchors.has(p.id)) continue;
+        const hostId = conn.a === p.id ? conn.b : conn.a;
+        kids.set(hostId, [...(kids.get(hostId) ?? []), p]);
+    }
     const placed = new Set(anchors);
     const siblingCount = new Map<string, number>();
     let progress = true;
@@ -59,22 +80,31 @@ function layoutLevel(level: LevelData): LevelLayout {
             );
             if (!conn) continue;
             const hostId = conn.a === p.id ? conn.b : conn.a;
-            const host = parts[hostId];
+            const host = parts[hostId] ?? world;
             const index = siblingCount.get(hostId) ?? 0;
             siblingCount.set(hostId, index + 1);
-            const angle = index * (Math.PI / 3) + Math.PI / 6;
-            parts[p.id] = [host[0] + 1.25 * Math.sin(angle), host[1] + 0.35, host[2] + 1.25 * Math.cos(angle)];
+            const total = Math.max(1, (kids.get(hostId) ?? []).length);
+            const spread = Math.min(150, total * 70);
+            const angle = ((index - (total - 1) / 2) * spread) / Math.max(1, total - 1 || 1) * (Math.PI / 180);
+            if (p.kind === 'beam') {
+                parts[p.id] = [host[0] + 1.6 * Math.sin(angle) * LAYOUT_X_SCALE, GRASS_TOP_Y + 1.6 + index * 0.9, host[2] + 1.6 * Math.cos(angle)];
+            } else {
+                parts[p.id] = [
+                    TOWER_CENTER.x + 2.1 * Math.sin(angle) * LAYOUT_X_SCALE,
+                    GRASS_TOP_Y + 3.1 + (index % 2) * 0.9,
+                    TOWER_CENTER.z + 2.1 * Math.cos(angle),
+                ];
+            }
             placed.add(p.id);
             progress = true;
         }
     }
-    // 无连接散件：前排弧线。
+    // 无连接散件：岛面前沿一字排开。
     const free = level.parts.filter((p) => !level.connections.some((c) => c.a === p.id || c.b === p.id));
     free.forEach((p, i) => {
-        const angle = (i - (free.length - 1) / 2) * 0.5;
-        parts[p.id] = [3.3 * Math.sin(angle), 0.2, 3.3 * Math.cos(angle)];
+        parts[p.id] = [(i - (free.length - 1) / 2) * 1.3 * LAYOUT_X_SCALE, GRASS_TOP_Y + 0.9, 2.0];
     });
-    // 世界接口按目标分行排在组装区；宿主接口贴着宿主。
+    // 世界接口按目标分行排在组装区草地上；宿主接口贴着宿主。
     const socketGoal = new Map<string, number>();
     level.goals.forEach((goal, index) => {
         for (const id of goal.socketIds) socketGoal.set(id, index);
@@ -89,51 +119,16 @@ function layoutLevel(level: LevelData): LevelLayout {
     }
     for (const [row, ids] of Array.from(rows.entries()).sort((a, b) => a[0] - b[0])) {
         ids.forEach((id, i) => {
-            sockets[id] = [(i - (ids.length - 1) / 2) * 1.3, 0.06, 2.9 + row * 1.15];
+            sockets[id] = [(i - (ids.length - 1) / 2) * 1.25 * LAYOUT_X_SCALE, GRASS_TOP_Y, 1.15 + row * 1.0];
         });
     }
     for (const socket of level.sockets) {
         if (socket.host === 'world') continue;
         const host = parts[socket.host] ?? world;
-        sockets[socket.id] = [host[0], host[1] + 0.5, host[2] + 0.7];
-    }
-    for (const table of [parts, sockets]) {
-        for (const id of Object.keys(table)) {
-            const [x, y, z] = table[id];
-            table[id] = [x * LAYOUT_X_SCALE, y, z];
-        }
+        sockets[socket.id] = [host[0], host[1] + 0.55, host[2] + 0.75];
     }
     return { parts, sockets, world, anchors };
 }
-
-/** 岛面椭圆半径：Z 向按布局外沿，X 向按压缩比例。 */
-function islandRadii(layout: LevelLayout): { rx: number; rz: number } {
-    let reach = 1.5;
-    for (const [x, , z] of [...Object.values(layout.parts), ...Object.values(layout.sockets)]) {
-        reach = Math.max(reach, Math.hypot(x / LAYOUT_X_SCALE, z));
-    }
-    return { rx: (reach + 0.45) * LAYOUT_X_SCALE, rz: reach + 0.45 };
-}
-
-/** 材质统一使用 standard PBR；effect 由 GameBootstrap 注入（场景引用，确保构建打包）。 */
-function makeMaterial(spec: MaterialSpec, effect: EffectAsset): Material {
-    const mat = new Material();
-    mat.initialize({ effectAsset: effect });
-    mat.setProperty('mainColor', Color.fromHEX(new Color(), spec.color));
-    mat.setProperty('metallic', spec.metalness);
-    mat.setProperty('roughness', spec.roughness);
-    if (spec.emissive) {
-        mat.setProperty('emissive', Color.fromHEX(new Color(), spec.emissive));
-        const glow = spec.emissiveIntensity ?? 1;
-        mat.setProperty('emissiveScale', new Vec3(glow, glow, glow));
-    }
-    return mat;
-}
-
-const HIT_RADIUS: Record<PartKind, number> = { panel: 0.8, beam: 0.9, gear: 0.55, weight: 0.5 };
-/** 竖屏取景：布局沿 X 压缩成纵向椭圆岛，把宽度让给水平视场极窄的竖屏。 */
-const LAYOUT_X_SCALE = 0.72;
-
 
 @ccclass('GameBootstrap')
 export class GameBootstrap extends Component {
@@ -151,17 +146,23 @@ export class GameBootstrap extends Component {
     private readonly markers = new Map<string, ConnectionView>();
     private readonly socketPositions = new Map<string, Vec3>();
     private readonly padMaterials = new Map<string, Material>();
-    private readonly meshes = new Map<string, Mesh>();
+    private readonly swirls: Node[] = [];
+    private rotorNode: Node | null = null;
+    private rotorAngle = 0;
+    private swirlAngle = 0;
+    private readonly swirlStarts: number[] = [];
     /** 本关生成的所有节点（不含 HUD），换关/重绘时整体销毁。 */
     private generated: Node[] = [];
+    private lib: MaterialLibrary | null = null;
     private rig: CameraRig | null = null;
     private controller: LevelController | null = null;
     private hud: HudController | null = null;
     private magnet: MagnetController | null = null;
     private preview: InstallPreview | null = null;
     private sequence: ActivationSequence | null = null;
+    private ready = false;
 
-    start(): void {
+    async start(): Promise<void> {
         const effect = this.standardEffect ?? EffectAsset.get('builtin-standard');
         if (!effect) throw new Error('GameBootstrap 无法取得 builtin-standard effect（检查 main.scene 的 standardEffect 引用）');
         this.standardEffect = effect;
@@ -177,6 +178,10 @@ export class GameBootstrap extends Component {
             onNextLevel: () => this.nextLevel(),
         });
         this.setupInput();
+        this.lib = await loadMaterials(effect);
+        this.buildEnvironment();
+        this.buildIsland();
+        this.ready = true;
         this.loadLevel(this.levelIndex);
         // 调试钩子：供模拟器自动化验证读取状态与屏幕坐标（不参与玩法）
         (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
@@ -185,6 +190,17 @@ export class GameBootstrap extends Component {
             views: this.views,
             markers: this.markers,
         };
+    }
+
+    update(dt: number): void {
+        if (!this.ready) return;
+        this.rotorAngle -= dt * 28;
+        this.rotorNode?.setRotationFromEuler(0, 0, this.rotorAngle);
+        this.swirlAngle += dt * 14;
+        for (let i = 0; i < this.swirls.length; i += 1) {
+            const dir = i % 2 === 0 ? 1 : -0.7;
+            this.swirls[i].setRotationFromEuler(0, this.swirlStarts[i] + this.swirlAngle * dir, 8);
+        }
     }
 
     /** 加载关卡：清掉上一关节点，按初始状态渲染并重新绑定控制器。 */
@@ -207,8 +223,6 @@ export class GameBootstrap extends Component {
         this.clearGenerated();
         const level = state.level;
         const layout = layoutLevel(level);
-        this.buildEnvironment();
-        this.buildIsland(layout);
         level.parts.forEach((part, index) => {
             const installed = state.installed.find((i) => i.partId === part.id);
             const base = layout.parts[part.id];
@@ -222,7 +236,7 @@ export class GameBootstrap extends Component {
             const [pa, pb] = layout.anchors.has(conn.a) ? [conn.a, conn.b] : [conn.b, conn.a];
             const a = this.endpointPosition(pa, layout);
             const b = this.endpointPosition(pb, layout);
-            this.buildConnectionMarker(conn.id, a.clone().lerp(b, 0.85).add3f(0, 0.14, 0));
+            this.buildConnectionMarker(conn.id, a.lerp(b, 0.8).add3f(0, 0.1, 0));
         }
         // 状态同步：detached/carried 抬起并亮辉光，repelled 变暗
         for (const [id, view] of this.views) {
@@ -231,7 +245,7 @@ export class GameBootstrap extends Component {
             view.setStatus(status);
             if (state.repelled.includes(id)) view.setRepelled(true);
         }
-        this.setupCamera(layout);
+        this.setupCamera();
         this.magnet?.bind(this.views);
         this.preview && this.registerPads();
         this.sequence?.configure(this.node.scene.getChildByName('Main Light')?.getComponent(DirectionalLight) ?? null, this.views, this.padMaterials);
@@ -274,106 +288,200 @@ export class GameBootstrap extends Component {
         return new Vec3(p[0], p[1], p[2]);
     }
 
-    private buildEnvironment(): void {
-        const scene = this.node.scene;
-        const cameraNode = scene.getChildByName('Main Camera');
-        const camera = cameraNode?.getComponent(Camera);
-        if (camera) {
-            camera.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-            camera.clearColor = Color.fromHEX(new Color(), '#f7efdd');
-            camera.visibility = Layers.Enum.DEFAULT;
-        }
-        const light = scene.getChildByName('Main Light')?.getComponent(DirectionalLight);
-        if (light) {
-            light.node.setRotationFromEuler(-42, 25, 0);
-            light.color = Color.fromHEX(new Color(), '#fff1dc');
-        }
-    }
-
     private track<T extends Node>(node: T): T {
         this.generated.push(node);
         return node;
     }
 
-    private mesh(key: string, create: () => primitives.IGeometry): Mesh {
-        let cached = this.meshes.get(key);
-        if (!cached) {
-            cached = utils.createMesh(create());
-            this.meshes.set(key, cached);
-        }
-        return cached;
-    }
-
-    private addMeshNode(parent: Node, name: string, mesh: Mesh, material: Material): MeshRenderer {
+    private addMeshNode(parent: Node, name: string, mesh: Mesh, material: Material, shadows = true): MeshRenderer {
         const node = new Node(name);
         node.layer = Layers.Enum.DEFAULT;
         node.setParent(parent);
         const renderer = node.addComponent(MeshRenderer);
         renderer.mesh = mesh;
         renderer.setMaterial(material, 0);
+        if (shadows) { renderer.shadowCastingMode = 1; renderer.receiveShadow = 1; }
         return renderer;
     }
 
-    private material(spec: MaterialSpec): Material {
-        return makeMaterial(spec, this.standardEffect as EffectAsset);
+    // ---------- 环境：天空、光照、阴影 ----------
+
+    private buildEnvironment(): void {
+        const scene = this.node.scene;
+        const lib = this.lib as MaterialLibrary;
+        const camera = scene.getChildByName('Main Camera')?.getComponent(Camera);
+        if (camera) {
+            camera.clearFlags = Camera.ClearFlag.SOLID_COLOR;
+            camera.clearColor = Color.fromHEX(new Color(), '#9fd0f5');
+            camera.visibility = Layers.Enum.DEFAULT;
+        }
+        const light = scene.getChildByName('Main Light')?.getComponent(DirectionalLight);
+        if (light) {
+            // 暖阳从右前上方照入，带柔和阴影
+            light.node.setRotationFromEuler(-52, 28, 0);
+            light.color = Color.fromHEX(new Color(), '#fff0d8');
+            light.illuminance = 75000;
+            light.shadowEnabled = true;
+            light.shadowPcf = 2; // Shadows.PCFType.SOFT
+            light.shadowDistance = 40;
+            light.shadowBias = 0.0005;
+        }
+        const ambient = scene.globals.ambient;
+        ambient.skyColor = new Vec4(0.58, 0.76, 1.0, 1);
+        ambient.groundAlbedo = new Vec4(0.47, 0.41, 0.31, 1);
+        ambient.skyIllum = 18000;
+        // 天空球：运行时渐变贴图自发光，负缩放翻面
+        const sky = new Node('天空');
+        sky.layer = Layers.Enum.DEFAULT;
+        sky.setParent(scene);
+        const skyMat = makeMaterial(this.standardEffect as EffectAsset, { USE_EMISSIVE_MAP: true });
+        skyMat.setProperty('mainColor', new Vec4(0, 0, 0, 1));
+        skyMat.setProperty('emissive', new Vec4(1, 1, 1, 1));
+        skyMat.setProperty('emissiveScale', new Vec3(1, 1, 1));
+        skyMat.setProperty('emissiveMap', makeSkyTexture());
+        const skyMr = sky.addComponent(MeshRenderer) as MeshRenderer;
+        skyMr.mesh = utils.createMesh(primitives.sphere(90, { segments: 32 }));
+        skyMr.material = skyMat;
+        sky.setScale(-1, -1, -1);
+        void lib;
     }
 
-    private buildIsland(layout: LevelLayout): void {
-        const island = this.track(new Node('浮岛基座'));
+    // ---------- 岛体：草顶、岩石锥底、草丛、小花、漂浮小石、磁力光带 ----------
+
+    private buildIsland(): void {
+        const lib = this.lib as MaterialLibrary;
+        const island = new Node('浮岛');
+        island.layer = Layers.Enum.DEFAULT;
         island.setParent(this.node);
-        // 椭圆岛：X 向按压缩比例缩放节点，半径跟随布局外沿
-        const { rx, rz } = islandRadii(layout);
-        const base = this.mesh(`island-base-${rz.toFixed(2)}`, () => primitives.cylinder(rz, rz * 0.82, 0.8, { radialSegments: 36 }));
-        this.addMeshNode(island, '基座', base, this.material(PALETTE.island)).node.setPosition(0, -0.4, 0);
-        const rim = this.mesh(`island-rim-${rz.toFixed(2)}`, () => primitives.torus(rz, 0.12, { radialSegments: 10, tubularSegments: 48 }));
-        const rimNode = this.addMeshNode(island, '黄铜缘', rim, this.material(PALETTE.brass)).node;
-        rimNode.setPosition(0, 0, 0);
-        rimNode.setRotationFromEuler(90, 0, 0);
-        rimNode.setScale(rx / rz, 1, 1);
+        this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
+        this.addMeshNode(island, '岩石底', buildRockBase(), lib.rock());
+        this.addMeshNode(island, '草丛', buildTufts(220), lib.tuft(), false);
+        this.addMeshNode(island, '小花', buildFlowers(70), lib.flat([1, 1, 1, 1]), false);
+        // 黄铜岛缘
+        const rimB = new GeometryBuilder();
+        rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
+        this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
+        const rocks = buildFloatingRocks();
+        this.addMeshNode(island, '漂浮小石-草', rocks.grass, lib.grass());
+        this.addMeshNode(island, '漂浮小石-岩', rocks.rock, lib.rock());
+        // 机器山 + 穹顶小屋 + 钟面 + 风机塔（静态装饰，合并成少量 Mesh）
+        const brass = new GeometryBuilder();
+        const cream = new GeometryBuilder();
+        const ink = new GeometryBuilder();
+        const pile: PileEnamel = { cream, teal: new GeometryBuilder(), coral: new GeometryBuilder() };
+        machinePile(brass, pile, v(TOWER_CENTER.x, GRASS_TOP_Y, TOWER_CENTER.z), 2.0, 120);
+        // 穹顶小屋坐在机器山左侧，钟面嵌在机器山正面
+        const housePos = v(-1.55, GRASS_TOP_Y, -0.1); const houseRot = v(0, 35, 0);
+        brass.begin(housePos, houseRot); pile.teal.begin(housePos, houseRot);
+        house(brass, pile.teal, 0.5);
+        brass.end(); pile.teal.end();
+        const clockPos = v(0.75, GRASS_TOP_Y + 0.95, TOWER_CENTER.z + 1.35);
+        brass.begin(clockPos); cream.begin(clockPos); ink.begin(clockPos);
+        clock(brass, cream, ink, 0.48);
+        brass.end(); cream.end(); ink.end();
+        latticeTower(brass, TOWER_HEIGHT, 0.95, 0.42);
+        this.addMeshNode(island, '机器山-黄铜', brass.build(), lib.brass(2));
+        this.addMeshNode(island, '机器山-奶油', cream.build(), lib.enamel(ENAMEL.cream));
+        this.addMeshNode(island, '机器山-青', pile.teal.build(), lib.enamel(ENAMEL.teal));
+        this.addMeshNode(island, '机器山-珊瑚', pile.coral.build(), lib.enamel(ENAMEL.coral));
+        this.addMeshNode(island, '钟面指针', ink.build(), lib.flat(ENAMEL.ink));
+        // 叶轮：单独节点，运行时旋转
+        this.rotorNode = new Node('叶轮');
+        this.rotorNode.layer = Layers.Enum.DEFAULT;
+        this.rotorNode.setParent(island);
+        this.rotorNode.setPosition(TOWER_CENTER.x, TOWER_CENTER.y + TOWER_HEIGHT + 0.75, TOWER_CENTER.z + 0.45);
+        const rb = new GeometryBuilder(); const re = new GeometryBuilder();
+        rotor(rb, re, 2.1);
+        this.addMeshNode(this.rotorNode, '叶轮-黄铜', rb.build(), lib.brass(1));
+        this.addMeshNode(this.rotorNode, '叶轮-帆', re.build(), lib.enamel(ENAMEL.cream));
+        // 青色磁力光带：两段弧环绕岛体，运行时反向旋转
+        const glow = lib.glow(CYAN, 1.6);
+        for (const [radius, y, arc, start] of [[ISLAND_RADIUS + 0.55, 1.3, 2.4, 20], [ISLAND_RADIUS + 1.05, 2.6, 1.9, 200]] as const) {
+            const node = new Node('磁力光带');
+            node.layer = Layers.Enum.DEFAULT;
+            node.setParent(island);
+            node.setRotationFromEuler(0, start, 8);
+            this.swirlStarts.push(start);
+            this.addMeshNode(node, '环', buildSwirl(radius, 0.035, arc), glow, false);
+            this.swirls.push(node);
+        }
+        // 岛面下方淡青光晕，暗示磁力托举
+        const halo = new Node('磁力光晕');
+        halo.layer = Layers.Enum.DEFAULT;
+        halo.setParent(island);
+        halo.setPosition(0, -2.9, 0);
+        this.addMeshNode(halo, '光晕', buildSwirl(1.1, 0.05, Math.PI * 2), glow, false);
     }
+
+    // ---------- 零件 / 接口 / 连接标记 ----------
 
     private buildPart(part: PartDef, index: number, position: V3, isAnchor: boolean): void {
+        const lib = this.lib as MaterialLibrary;
         const root = this.track(new Node(`零件-${part.id}`));
         root.layer = Layers.Enum.DEFAULT;
         root.setParent(this.node);
         root.setPosition(position[0], position[1], position[2]);
-        const material = this.material(partMaterial(part.material, part.kind, index));
-        let body: MeshRenderer;
-        if (part.kind === 'gear') {
-            const ring = this.mesh('gear-ring', () => primitives.torus(0.34, 0.1, { radialSegments: 10, tubularSegments: 28 }));
-            body = this.addMeshNode(root, '齿环', ring, material);
-            body.node.setRotationFromEuler(90, 0, 0);
-            const spoke = this.mesh('gear-spoke', () => primitives.box({ width: 0.6, height: 0.07, length: 0.09 }));
-            this.addMeshNode(root, '辐条A', spoke, material);
-            this.addMeshNode(root, '辐条B', spoke, material).node.setRotationFromEuler(0, 90, 0);
+        const brass = new GeometryBuilder();
+        const enamelColors: Array<[number, number, number, number]> = [ENAMEL.teal, ENAMEL.cream, ENAMEL.coral];
+        const enamelMat = lib.enamel(enamelColors[index % enamelColors.length]);
+        let glowMats: Material[] = [];
+        let body: MeshRenderer | null = null;
+        const add = (name: string, mesh: Mesh, mat: Material): MeshRenderer => {
+            const r = this.addMeshNode(root, name, mesh, mat);
+            if (!body) body = r;
+            return r;
+        };
+        if (isAnchor) {
+            // 锚定机体：黄铜机箱 + 正面铆钉搪瓷板
+            const eb = new GeometryBuilder();
+            brass.add({ geometry: primitiveBox(1.15, 0.85, 0.85) });
+            enamelPanel(brass, eb, 0.95, 0.68);
+            glowMats = [lib.brass(1, part.id)];
+            add('机箱', brass.build(), glowMats[0]);
+            add('面板', eb.build(), enamelMat);
+            glowMats.push(enamelMat);
+        } else if (part.kind === 'gear') {
+            gear(brass, 0.48, 12);
+            glowMats = [lib.brass(1, part.id)];
+            add('齿轮', brass.build(), glowMats[0]);
+        } else if (part.kind === 'weight') {
+            brass.add({ geometry: primitiveCyl(0.26, 0.3, 0.5) });
+            brass.add({ geometry: primitiveTorus(0.16, 0.05), position: v(0, 0.3, 0) });
+            glowMats = [lib.brass(1, part.id)];
+            add('配重', brass.build(), glowMats[0]);
+        } else if (part.kind === 'panel') {
+            const eb = new GeometryBuilder();
+            enamelPanel(brass, eb, 1.2, 0.85);
+            const frameMat = lib.brass(1, part.id);
+            glowMats = [frameMat, enamelMat];
+            add('边框', brass.build(), frameMat);
+            add('板面', eb.build(), enamelMat);
         } else {
-            body = this.addMeshNode(root, '本体', this.partMesh(part.kind, isAnchor), material);
+            latticeBeam(brass, 1.9, 0.3, 0.16);
+            glowMats = [lib.brass(1, part.id)];
+            add('格构梁', brass.build(), glowMats[0]);
         }
         const view = root.addComponent(PartView);
-        view.bind(part.id, body, material, isAnchor ? 1.05 : HIT_RADIUS[part.kind]);
+        view.bind(part.id, body as MeshRenderer, glowMats, isAnchor ? 1.0 : HIT_RADIUS[part.kind]);
         this.views.set(part.id, view);
-    }
-
-    private partMesh(kind: PartKind, isAnchor: boolean): Mesh {
-        const key = `${kind}${isAnchor ? '-anchor' : ''}`;
-        if (isAnchor) return this.mesh(key, () => primitives.box({ width: 1.25, height: 1.1, length: 1.0 }));
-        switch (kind) {
-            case 'panel': return this.mesh(key, () => primitives.box({ width: 1.1, height: 0.12, length: 0.78 }));
-            case 'beam': return this.mesh(key, () => primitives.box({ width: 1.55, height: 0.16, length: 0.28 }));
-            case 'weight': return this.mesh(key, () => primitives.cylinder(0.24, 0.28, 0.45, { radialSegments: 20 }));
-            default: return this.mesh(key, () => primitives.box({ width: 0.6, height: 0.2, length: 0.6 }));
-        }
     }
 
     private buildSocketPad(socketId: string, position: V3): void {
         const pad = this.track(new Node(`接口-${socketId}`));
+        pad.layer = Layers.Enum.DEFAULT;
         pad.setParent(this.node);
-        pad.setPosition(position[0], position[1], position[2]);
-        const ring = this.mesh('socket-ring', () => primitives.torus(0.42, 0.05, { radialSegments: 8, tubularSegments: 28 }));
-        const material = this.material({ ...PALETTE.magnet, emissiveIntensity: 0.9 });
+        pad.setPosition(position[0], position[1] + 0.04, position[2]);
+        const lib = this.lib as MaterialLibrary;
+        // 黄铜底环 + 青色发光内环
+        const base = new GeometryBuilder();
+        base.add({ geometry: primitiveCyl(0.5, 0.56, 0.08, 28) });
+        this.addMeshNode(pad, '底座', base.build(), lib.brass(2));
+        const material = lib.glow(CYAN, 0.9);
         this.padMaterials.set(socketId, material);
-        const node = this.addMeshNode(pad, '环', ring, material).node;
-        node.setRotationFromEuler(90, 0, 0);
+        const ring = new GeometryBuilder();
+        ring.add({ geometry: primitiveTorus(0.4, 0.045) });
+        const ringNode = this.addMeshNode(pad, '环', ring.build(), material, false).node;
+        ringNode.setPosition(0, 0.07, 0);
         this.socketPositions.set(socketId, new Vec3(position[0], position[1] + 0.2, position[2]));
     }
 
@@ -381,23 +489,26 @@ export class GameBootstrap extends Component {
         const node = this.track(new Node(`连接-${connectionId}`));
         node.layer = Layers.Enum.DEFAULT;
         node.setParent(this.node);
-        const marker = this.mesh('conn-marker', () => primitives.sphere(0.17, { segments: 12 }));
-        this.addMeshNode(node, '标记', marker, this.material(PALETTE.magnet));
+        const lib = this.lib as MaterialLibrary;
+        const b = new GeometryBuilder();
+        b.add({ geometry: primitiveSphere(0.17, 14) });
+        b.add({ geometry: primitiveTorus(0.24, 0.03) });
+        this.addMeshNode(node, '标记', b.build(), lib.glow(CYAN, 1.4), false);
         const view = node.addComponent(ConnectionView);
         view.bind(connectionId, position);
         this.markers.set(connectionId, view);
     }
 
-    private setupCamera(layout: LevelLayout): void {
+    // ---------- 相机与输入 ----------
+
+    private setupCamera(): void {
         const cameraNode = this.node.scene.getChildByName('Main Camera');
         if (!cameraNode) throw new Error('场景缺少 Main Camera 节点');
         const camera = cameraNode.getComponent(Camera);
-        // 取景范围 = 岛面椭圆（布局外沿已包含在内）
-        const { rx, rz } = islandRadii(layout);
         const rig = this.node.addComponent(CameraRig);
         rig.bind(cameraNode, camera);
-        // 预留底部 HUD 高度：注视点略向上抬
-        rig.focus(new Vec3(0, 0.35, 0.5), rx + 0.3, rz + 0.3 + 1.2);
+        // 构图按设计稿：岛体落在画面下 1/3，塔身占据中上部，上方留白给天空
+        rig.focus(new Vec3(0, 3.0, 0.2), ISLAND_RADIUS + 0.4, ISLAND_RADIUS + 0.5, 4.3);
         this.rig = rig;
     }
 
@@ -408,7 +519,7 @@ export class GameBootstrap extends Component {
         const router = this.node.addComponent(InputRouter);
         router.configure({
             camera,
-            busy: () => this.controller?.state?.busy ?? true,
+            busy: () => !this.ready || (this.controller?.state?.busy ?? true),
             setCameraLocked: (locked) => { if (this.rig) { if (locked) this.rig.lock(); else this.rig.unlock(); } },
             parts: (): HitTarget[] => (this.controller?.draggableParts() ?? []).map((id) => {
                 const view = this.views.get(id);
@@ -428,8 +539,15 @@ export class GameBootstrap extends Component {
                 onDragPart: (id, delta) => this.controller?.onDragPart(id, delta),
                 onDragEnd: (id) => this.controller?.onDragEnd(id),
                 onTapPart: (id) => this.controller?.onTapPart(id),
-                onRotate: (direction) => this.rig?.snapRotate(direction),
+                onRotateDelta: (dx) => this.rig?.rotateBy(dx),
+                onRotateEnd: (flick) => this.rig?.endRotate(flick),
             },
         });
     }
 }
+
+// primitives 的薄封装：统一返回 IGeometry，避免在多处断言类型。
+function primitiveBox(w: number, h: number, d: number): IGeometry { return primitives.box({ width: w, height: h, length: d }) as unknown as IGeometry; }
+function primitiveCyl(rt: number, rb: number, h: number, seg = 16): IGeometry { return primitives.cylinder(rt, rb, h, { radialSegments: seg }); }
+function primitiveSphere(r: number, seg = 12): IGeometry { return primitives.sphere(r, { segments: seg }); }
+function primitiveTorus(r: number, t: number): IGeometry { return primitives.torus(r, t, { radialSegments: 8, tubularSegments: 40 }); }

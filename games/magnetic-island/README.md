@@ -62,3 +62,17 @@ npm run dev:cocos:magnetic
 修复记录：builtin-standard effect 未被工程引用导致构建裁掉（场景 `standardEffect` 引用修复）；`pauseSystemEvents` 误用导致按钮永久失灵；连接标记被抬起零件遮挡（命中优先级改为标记优先）；通关后“下一关”被 busy 暂停。
 
 未覆盖：真机帧率与触控、音效、存档；引擎分离（微信引擎插件）需账号侧授权后验证。
+
+### 2026-12-02 视觉重做与手感修正（对齐设计稿 enamel-v1）
+
+运行时新增 `assets/magnetic/runtime/visual/`：`material-lib`（贴图 + PBR 材质）、`geo-builder`（基本体合并成单 Mesh）、`model-kit`（格构梁 / 齿轮 / 铆钉搪瓷板 / 管道 / 钟面 / 格构风机塔 / 叶轮）、`island-kit`（草顶 / 岩石锥底 / 草丛 / 机器山 / 磁力光带）。贴图位于 `assets/resources/textures/`（512 JPEG + 256 透明 PNG）。
+
+| 项 | 结果 |
+|------|------|
+| 画面 | 浅蓝渐变天空球、暖阳 + 阴影 + 环境光、草岩浮岛 + 草丛贴片 + 小花、黄铜格构风机塔 + 奶油帆叶、三色铆钉搪瓷板悬浮在塔身前方、塔基机器山（齿轮 / 滚轮 / 管道 / 搪瓷箱合并为少量 Mesh）、青色磁力光带 |
+| 相机跟手 | 拖动中按像素实时旋转（整屏 150°），松手吸附 45° 档；模拟器注入触摸：100px → 25°、200px → 50.6°，松手吸附 45° |
+| 拖动手感 | 低俯仰角下深度方向位移被压缩（`InputRouter.depthScale`），横竖灵敏度一致；120px 竖滑 ≈ 2.7 单位 |
+| 吸附 | 改为水平（XZ）距离判定，悬浮零件可装入地面接口 |
+| 回归 | 43/43 测试、typecheck 0 错误、`npm run check` 通过；第 1 关拆解 → 拖装 → 启动 → 结算 → 进入第 2 关；第 2 关 45° 视角渲染正常 |
+
+踩坑记录：图片资源的 Texture2D 子资源路径是 `textures/<name>/texture`（直接用图片路径带 `Texture2D` 类型会静默返回 null）；贴图属性必须同时声明 `USE_ALBEDO_MAP` / `USE_EMISSIVE_MAP` 宏，`setProperty` 不会自动开启；无环境反射贴图时金属度 1.0 的黄铜会渲染成黑色；`primitives.torus` 默认平躺在 XZ 平面。
