@@ -21,7 +21,10 @@ export interface AssemblyState {
 
 export function createAssembly(level: LevelData): AssemblyState {
     const status: Record<string, PartStatus> = {};
-    for (const p of level.parts) status[p.id] = 'attached';
+    for (const p of level.parts) {
+        const anchored = level.connections.some((c) => c.a === p.id || c.b === p.id);
+        status[p.id] = anchored ? 'attached' : 'detached';
+    }
     return { level, status, detachedConnections: [], installed: [], repelled: [], busy: false, history: [] };
 }
 
@@ -109,6 +112,8 @@ export function legalSocketsFor(state: AssemblyState, partId: string): SocketDef
 export function attach(state: AssemblyState, partId: string, socketId: string): AssemblyState {
     assertIdle(state);
     if (state.status[partId] !== 'carried') throw new Error(`part ${partId} is not carried`);
+    const carried = Object.values(state.status).filter((s) => s === 'carried').length;
+    if (carried > 1) throw new Error('cluster carried: repel the rest before installing');
     if (!legalSocketsFor(state, partId).some((s) => s.id === socketId)) {
         throw new Error(`socket ${socketId} does not accept part ${partId}`);
     }

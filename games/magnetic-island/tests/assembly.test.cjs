@@ -103,3 +103,18 @@ test('reset restores the initial assembly', () => {
     const r = reset(s);
     assert.deepEqual(r, createAssembly(fixture()));
 });
+
+test('a part with no connections starts detached', () => {
+    const level = { ...fixture(), parts: [...fixture().parts, { id: 'loose', kind: 'panel', material: 'enamel', mass: 1, shielded: false }] };
+    assert.equal(createAssembly(level).status.loose, 'detached');
+});
+
+test('attach is blocked while other parts are carried (clump must be cleared first)', () => {
+    let s = detach(createAssembly(fixture()), 'c1');
+    s = detach(s, 'c2');
+    s = applyAction(s, { type: 'attract', partIds: ['b1', 'b2'] });
+    assert.throws(() => attach(s, 'b1', 's1'), '集群携带');
+    s = applyAction(s, { type: 'repel', partId: 'b2' });
+    const ok = attach(s, 'b1', 's1');
+    assert.equal(ok.status.b1, 'installed');
+});

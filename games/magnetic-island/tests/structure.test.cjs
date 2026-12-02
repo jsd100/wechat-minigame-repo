@@ -3,7 +3,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const root = process.env.MAGNETIC_TEST_DIR;
 const { applyAction, attach, createAssembly, detach } = require(join(root, 'core/assembly.js'));
-const { MATERIAL_VALUE, evaluateStructure } = require(join(root, 'core/structure.js'));
+const { MATERIAL_VALUE, evaluateStructure, structurePassed } = require(join(root, 'core/structure.js'));
 
 assert.equal(MATERIAL_VALUE.brass, 2);
 assert.equal(MATERIAL_VALUE.enamel, 1);
@@ -107,4 +107,7 @@ test('mixed goals evaluate independently and in goal order', () => {
     assert.equal(results[0].ok, true);
     assert.equal(results[1].ok, false);
     assert.equal(results[2].ok, true);
+    assert.equal(structurePassed(results, 'all'), false);
+    assert.equal(structurePassed(results, 'any'), true);
+    assert.equal(structurePassed(results.map((r) => ({ ...r, ok: true })), 'all'), true);
 });

@@ -49,3 +49,9 @@ function evaluateGoal(state: AssemblyState, goal: GoalDef): SegmentResult {
 export function evaluateStructure(state: AssemblyState): SegmentResult[] {
     return state.level.goals.map((goal) => evaluateGoal(state, goal));
 }
+
+/** 关卡通过判定：all 需全部目标 ok，any 任一 ok（对应 LevelData.goalMode）。 */
+export function structurePassed(results: SegmentResult[], mode: 'all' | 'any'): boolean {
+    if (results.length === 0) return false;
+    return mode === 'any' ? results.some((r) => r.ok) : results.every((r) => r.ok);
+}

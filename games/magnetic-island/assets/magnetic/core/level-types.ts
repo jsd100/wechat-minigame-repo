@@ -43,6 +43,8 @@ export interface LevelData {
     id: string;
     title: string;
     minDetach: number;
+    /** all=全部目标达成才通过（默认）；any=任一目标达成即通过（多方案取舍关）。 */
+    goalMode?: 'all' | 'any';
     parts: PartDef[];
     connections: ConnectionDef[];
     sockets: SocketDef[];
