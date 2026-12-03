@@ -17,6 +17,8 @@ export class SuckItemView {
     private struggleT = 0;
     private struggleTotal = 0;
     private pullSpeed = 0;
+    /** 被吸走的时间：前 0.12s 放大 8%（“被磁力猛地一拽”），再用 0.12s 弹回。 */
+    private pullT = 0;
     private shrink = 1;
     /** 已经倒过一次：不再参与“吸不动就弹一下”的位移演出，避免把倒地位置弹回去 */
     tumbled = false;
@@ -68,6 +70,7 @@ export class SuckItemView {
         if (this.state === 'pulling' || this.state === 'dead') return;
         this.state = 'pulling';
         this.pullSpeed = this.speedFor();
+        this.pullT = 0;
         void radius; void coreX; void coreZ;
     }
 
@@ -112,7 +115,12 @@ export class SuckItemView {
             p.z + (dz / dist) * stepLen,
         );
         this.shrink += (0.1 - this.shrink) * t * 2;
-        const s = Math.max(0.08, this.shrink);
+        // overshoot：起步先胀 8% 再回落，读作“被猛拽了一下”，不是匀速缩小
+        this.pullT += dt;
+        const pop = this.pullT < 0.12
+            ? 1 + (this.pullT / 0.12) * 0.08
+            : 1.08 - Math.min(1, (this.pullT - 0.12) / 0.12) * 0.08;
+        const s = Math.max(0.08, this.shrink * pop);
         this.node.setScale(s, s, s);
         return false;
     }
@@ -159,13 +167,17 @@ export class SuckItemView {
                 position: fall,
                 eulerAngles: new Vec3(spinX, yaw + spinY, spinZ),
             }, { easing: 'quadIn' })
+            // 落地 squash：横向撑开、竖向压扁，再弹回。没有这一帧，落地像“贴图滑过去”
+            .to(0.06, { scale: new Vec3(1.14, 0.84, 1.14) }, { easing: 'quadOut' })
             // 落地弹一下，继续往前蹭
             .to(0.09, {
                 position: bounce,
+                scale: new Vec3(0.97, 1.05, 0.97),
                 eulerAngles: new Vec3(spinX * 1.12, yaw + spinY * 1.08, spinZ * 1.1),
             }, { easing: 'quadOut' })
             .to(0.13, {
                 position: fall,
+                scale: Vec3.ONE,
                 eulerAngles: new Vec3(spinX * 1.16, yaw + spinY * 1.12, spinZ * 1.14),
             }, { easing: 'quadIn' })
             .call(() => { this.base.set(fall); })

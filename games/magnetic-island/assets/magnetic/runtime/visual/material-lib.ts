@@ -176,8 +176,10 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             return m;
         }),
         stone: () => memo('stone', () => {
+            // 原来的 (0.82,0.80,0.75) 是中性灰，在暖阳下读成水泥；
+            // 岩层要偏砂黄才和草绿/黄铜同处一个暖色系
             const m = makeMaterial(standard, {});
-            m.setProperty('mainColor', new Vec4(0.82, 0.80, 0.75, 1));
+            m.setProperty('mainColor', new Vec4(0.78, 0.68, 0.53, 1));
             m.setProperty('roughness', 0.8);
             m.setProperty('metallic', 0);
             return m;

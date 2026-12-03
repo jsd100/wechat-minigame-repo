@@ -24,10 +24,11 @@ export function buildRockBase(): Mesh {
     const b = new GeometryBuilder();
     const R = ISLAND_RADIUS;
     const layers: Array<[number, number, number, number]> = [
-        [0.99, 0.955, 0.28, -0.14],
-        [0.945, 0.885, 0.32, -0.44],
-        [0.875, 0.76, 0.36, -0.78],
-        [0.75, 0.56, 0.40, -1.16],
+        [0.99, 0.955, 0.26, -0.13],
+        [0.945, 0.895, 0.30, -0.42],
+        [0.885, 0.79, 0.34, -0.74],
+        [0.78, 0.62, 0.36, -1.09],
+        [0.60, 0.34, 0.34, -1.40],
     ];
     for (const [top, bottom, h, y] of layers) {
         b.add({ geometry: cyl(R * top, R * bottom, h, 48), position: v(0, y, 0) });
@@ -45,10 +46,11 @@ export function buildGrassEdge(): Mesh {
 /** 黄铜岛缘上的等距铆钉。 */
 export function buildRimRivets(): Mesh {
     const b = new GeometryBuilder();
-    const count = 56;
+    // 56 颗会首尾相接读成一圈齿轮；26 颗才是“铆钉沿边排布”
+    const count = 26;
     for (let i = 0; i < count; i += 1) {
         const a = (i / count) * Math.PI * 2;
-        b.add({ geometry: sph(0.055, 8), position: v(Math.cos(a) * ISLAND_RADIUS * 0.985, GRASS_TOP_Y + 0.03, Math.sin(a) * ISLAND_RADIUS * 0.985) });
+        b.add({ geometry: sph(0.062, 8), position: v(Math.cos(a) * ISLAND_RADIUS * 0.99, GRASS_TOP_Y + 0.02, Math.sin(a) * ISLAND_RADIUS * 0.99) });
     }
     return b.build();
 }

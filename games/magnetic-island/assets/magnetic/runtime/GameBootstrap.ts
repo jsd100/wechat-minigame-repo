@@ -615,19 +615,34 @@ export class GameBootstrap extends Component {
         }
         const light = scene.getChildByName('Main Light')?.getComponent(DirectionalLight);
         if (light) {
-            // 暖阳从右前上方照入，带柔和阴影
+            // 主光：暖阳从右前上方照入。比原来更暖更亮一点，让黄铜出高光带
             light.node.setRotationFromEuler(-52, 28, 0);
-            light.color = Color.fromHEX(new Color(), '#fff0d8');
-            light.illuminance = 75000;
+            light.color = Color.fromHEX(new Color(), '#ffe7bd');
+            light.illuminance = 88000;
             light.shadowEnabled = true;
             light.shadowPcf = 2; // Shadows.PCFType.SOFT
             light.shadowDistance = 18; // 收紧阴影范围，影子更清晰
             light.shadowBias = 0.0005;
         }
+        // 补光：左后方的冷色，不投影。单主光时背光面是一块死黑，
+        // 补一道冷光之后暗部带蓝、亮部带暖，才有“手绘打光”的冷暖分离
+        let fill = scene.getChildByName('Fill Light')?.getComponent(DirectionalLight);
+        if (!fill) {
+            const fillNode = new Node('Fill Light');
+            fillNode.layer = Layers.Enum.DEFAULT;
+            fillNode.setParent(scene);
+            fill = fillNode.addComponent(DirectionalLight);
+        }
+        if (fill) {
+            fill.node.setRotationFromEuler(-26, -142, 0);
+            fill.color = Color.fromHEX(new Color(), '#8fc4ff');
+            fill.illuminance = 17000;
+            fill.shadowEnabled = false;
+        }
         const ambient = scene.globals.ambient;
-        ambient.skyColor = new Vec4(0.58, 0.76, 1.0, 1);
-        ambient.groundAlbedo = new Vec4(0.47, 0.41, 0.31, 1);
-        ambient.skyIllum = 18000;
+        ambient.skyColor = new Vec4(0.62, 0.78, 1.0, 1);
+        ambient.groundAlbedo = new Vec4(0.52, 0.44, 0.32, 1);
+        ambient.skyIllum = 24000;
         // 天空球：运行时渐变贴图自发光，负缩放翻面
         const sky = new Node('天空');
         sky.layer = Layers.Enum.DEFAULT;
@@ -649,21 +664,36 @@ export class GameBootstrap extends Component {
         const host = new Node('云海');
         host.layer = Layers.Enum.DEFAULT;
         host.setParent(this.node.scene);
-        // 带一点天色的白：纯白在暖阳下会读成塑料球
-        const mat = lib.flat([0.842, 0.900, 0.965, 1]);
-        // 压得很扁（0.17），越靠外越小越低，整体收在岛的正下方
-        const puffs: Array<[number, number, number, number]> = [
-            [-0.3, -4.3, 0.1, 1.9], [2.4, -4.6, 1.4, 1.5], [-2.6, -4.7, 1.0, 1.4],
-            [1.2, -5.1, -1.9, 1.7], [-1.6, -5.3, -2.4, 1.5], [3.9, -5.0, -0.4, 1.2],
-            [-4.0, -5.2, -1.0, 1.2],
+        // 三层云：越靠下越暗（天光照不到云底），越靠上越亮，单层同色会读成一排塑料球。
+        // 每层的球都压得极扁（0.11~0.13），并让同层球互相咬合，
+        // 咬合处的高光被相邻球挡住，轮廓就不再是圆形泡泡而是连片的云脊。
+        const layers: Array<[Array<[number, number, number, number]>, [number, number, number, number], number]> = [
+            [
+                [[-1.2, -5.9, -1.2, 2.5], [2.0, -6.0, 0.4, 2.3], [4.4, -5.9, -1.6, 1.9], [-4.2, -5.8, 0.6, 2.0], [0.4, -6.1, -3.2, 2.1], [3.0, -6.2, -3.6, 1.7]],
+                [0.745, 0.808, 0.905, 1],
+                0.11,
+            ],
+            [
+                [[-0.4, -5.2, -0.2, 2.0], [1.9, -5.3, 1.0, 1.75], [-2.4, -5.2, 1.2, 1.85], [1.0, -5.4, -2.0, 1.8], [-1.8, -5.5, -2.4, 1.6], [3.9, -5.3, -0.6, 1.4], [-3.9, -5.4, -1.0, 1.5]],
+                [0.862, 0.913, 0.972, 1],
+                0.115,
+            ],
+            [
+                [[-0.2, -4.55, 0.1, 1.65], [2.3, -4.7, 1.3, 1.3], [-2.5, -4.75, 0.95, 1.25], [1.1, -4.95, -1.8, 1.35], [-1.5, -5.0, -2.2, 1.2]],
+                [0.968, 0.982, 1.0, 1],
+                0.12,
+            ],
         ];
-        for (const [x, y, z, r] of puffs) {
-            const n = new Node('云团');
-            n.layer = Layers.Enum.DEFAULT;
-            n.setParent(host);
-            n.setPosition(x, y, z);
-            n.setScale(r, r * 0.17, r);
-            attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 14 })), mat, false);
+        for (const [puffs, color, flat] of layers) {
+            const mat = lib.flat(color);
+            for (const [x, y, z, r] of puffs) {
+                const n = new Node('云团');
+                n.layer = Layers.Enum.DEFAULT;
+                n.setParent(host);
+                n.setPosition(x, y, z);
+                n.setScale(r, r * flat, r);
+                attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 16 })), mat, false);
+            }
         }
     }
 
