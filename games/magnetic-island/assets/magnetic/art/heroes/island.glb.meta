@@ -1,0 +1,75 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "5fa7d493-63fd-40de-a049-8b3c6513cffa",
+  "files": [],
+  "subMetas": {
+    "6088b": {
+      "importer": "gltf-mesh",
+      "uuid": "5fa7d493-63fd-40de-a049-8b3c6513cffa@6088b",
+      "displayName": "",
+      "id": "6088b",
+      "name": "island-mesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 1252
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d145b": {
+      "importer": "gltf-scene",
+      "uuid": "5fa7d493-63fd-40de-a049-8b3c6513cffa@d145b",
+      "displayName": "",
+      "id": "d145b",
+      "name": "island.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "5fa7d493-63fd-40de-a049-8b3c6513cffa@6088b"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [],
+      "scenes": [
+        "5fa7d493-63fd-40de-a049-8b3c6513cffa@d145b"
+      ]
+    }
+  }
+}

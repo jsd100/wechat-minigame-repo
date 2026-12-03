@@ -2,7 +2,7 @@
 import { AssetManager, EffectAsset, ImageAsset, Material, Texture2D, TextureCube, Vec3, Vec4, assetManager, gfx, resources } from "cc";
 import type { IMaterialInfo } from "cc";
 import { VISUAL_PALETTE } from "../../core/visual-palette";
-import { createDioramaMaterials, rgbaToHex, type DioramaMaterialLibrary } from "./diorama/material";
+import { createDioramaMaterials, hexToSrgb, rgbaToHex, type DioramaMaterialLibrary } from "./diorama/material";
 
 export const ENAMEL = {
     cream: [0.961, 0.937, 0.863, 1] as [number, number, number, number],
@@ -36,6 +36,7 @@ export interface MaterialLibrary {
     tuft(): Material;
     /** 云朵贴片（半透明，配 Billboard 用）。alpha 决定云层的远近虚实。 */
     cloud(alpha?: number): Material;
+    cloudTint(colorHex: string, alpha?: number): Material;
     /**
      * 手绘 sprite：等距插画贴片。贴图异步补上，补上之前是一片白，
      * 所以调用方必须保证"第一帧就渲染"不是关键（物件都是静态摆放，晚一帧无所谓）。
@@ -43,6 +44,8 @@ export interface MaterialLibrary {
     sprite(key: string): Material;
     /** 自发光（磁力光带 / 插座光环）。 */
     glow(color: [number, number, number, number], intensity?: number): Material;
+    /** 接地阴影：透明深色圆片，补实时阴影在低配/背光角度下的缺失。 */
+    shadow(alpha?: number): Material;
     /** 纯色哑光（花瓣、远景等）。 */
     flat(color: [number, number, number, number]): Material;
 }
@@ -98,10 +101,18 @@ export function makeSkyTexture(): Texture2D {
     // 横向 256 列才能画出云团（云在水平方向首尾相接，转动相机时不会出现接缝）
     const h = 128; const w = 256;
     const data = new Uint8Array(w * h * 4);
-    // 贴图纵向对应天空球海拔：顶部深蓝 → 地平线浅蓝 → 地平线以下暖白
-    const top: [number, number, number] = [0.34, 0.64, 0.98];
-    const mid: [number, number, number] = [0.66, 0.86, 1.00];
-    const low: [number, number, number] = [0.94, 0.95, 0.90];
+    // 贴图纵向对应天空球海拔：顶部浅青 → 地平线暖白 → 地平线以下雾色。
+    const rgb = (hex: string): [number, number, number] => { const [r, g, b] = hexToSrgb(hex); return [r, g, b]; };
+    const top = rgb(VISUAL_PALETTE.skyTop);
+    // 天空球在 pitch 25° 时屏幕顶端只采样到中段，先压深天顶，屏幕上沿才有参考图的浅青蓝。
+    top[0] *= 0.82; top[1] *= 0.90; top[2] *= 0.92;
+    const horizon = rgb(VISUAL_PALETTE.skyHorizon);
+    const low = rgb(VISUAL_PALETTE.fog);
+    const mid: [number, number, number] = [
+        top[0] + (horizon[0] - top[0]) * 0.28,
+        top[1] + (horizon[1] - top[1]) * 0.28,
+        top[2] + (horizon[2] - top[2]) * 0.28,
+    ];
     // 云：每团由几块扁椭圆叠成，只放在地平线上方一条带里，淡而柔，不抢主体
     const rnd = seeded(11);
     const blobs: Array<[number, number, number, number]> = [];
@@ -114,7 +125,7 @@ export function makeSkyTexture(): Texture2D {
     }
     for (let y = 0; y < h; y += 1) {
         const t = y / (h - 1);
-        const c = t < 0.5 ? lerp3(top, mid, t / 0.5) : lerp3(mid, low, Math.min(1, (t - 0.5) / 0.25));
+        const c = t < 0.5 ? lerp3(top, mid, t / 0.5) : lerp3(mid, low, Math.min(1, (t - 0.5) / 0.45));
         for (let x = 0; x < w; x += 1) {
             const u = (x + 0.5) / w;
             let d = 0;
@@ -219,6 +230,9 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             else m.setProperty('mainColor', new Vec4(0.40, 0.70, 0.26, 1));
             return m;
         }),
+        cloudTint: (colorHex, alpha = 1) => memo(`cloud-tint:${colorHex}:${alpha}`, () => diorama
+            ? diorama.lit(colorHex, { transparent: true, unlit: true, ao: false, alpha })
+            : fallback([1, 1, 1, alpha])),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => {
             if (diorama) return diorama.cloud(alpha);
             const m = makeMaterial(standard, cloud ? { USE_ALBEDO_MAP: true, USE_TRANSPARENT: true } : {});
@@ -249,6 +263,16 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             });
             return m;
         },
+        shadow: (alpha = 0.26) => memo(`shadow:${alpha}`, () => diorama
+            ? diorama.lit('#2E3A38', { transparent: true, unlit: true, ao: false, alpha })
+            : (() => {
+                const m = makeMaterial(standard, { USE_TRANSPARENT: true });
+                m.setProperty('mainColor', new Vec4(0.18, 0.22, 0.20, alpha));
+                m.setProperty('metallic', 0);
+                m.setProperty('roughness', 1);
+                m.setProperty('specularIntensity', 0);
+                return m;
+            })()),
         glow: (color, intensity = 2.2) => memo(`glow:${hex(color)}:${intensity}`, () => diorama
             ? diorama.glow(hex(color), intensity)
             : (() => {
@@ -262,7 +286,7 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
                 return m;
             })()),
         flat: (color) => memo(`flat:${hex(color)}`, () => diorama
-            ? diorama.lit(hex(color), { ao: false })
+            ? diorama.litLinear(color, { ao: false })
             : fallback([color[0], color[1], color[2], color[3]], 0.9)),
     };
 }

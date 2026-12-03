@@ -21,6 +21,8 @@ export interface DioramaMaterialOptions {
 
 export interface DioramaMaterialLibrary {
     lit(colorHex: string, options?: DioramaMaterialOptions): Material;
+    /** 传入已经在线性空间的 rgba（顶点色/预转换色板），避免二次 gamma。 */
+    litLinear(color: [number, number, number, number], options?: DioramaMaterialOptions): Material;
     hero(): Material;
     sky(): Material;
     cloud(alpha?: number): Material;
@@ -39,12 +41,14 @@ export function srgbToLinear(channel: number): number {
     return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
 }
 
-export function hexToLinear(hex: string, alpha = 1): [number, number, number, number] {
+/** 十六进制显示色 → 近似线性色；Cocos 输出端会再做一次 LinearToSRGB。 */
+export function hexToSrgb(hex: string, alpha = 1): [number, number, number, number] {
     const h = hex.replace('#', '');
     const r = parseInt(h.slice(0, 2), 16) / 255;
     const g = parseInt(h.slice(2, 4), 16) / 255;
     const b = parseInt(h.slice(4, 6), 16) / 255;
-    return [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b), alpha];
+    // Cocos 输出端会做一次 LinearToSRGB；这里用 gamma 2.0 近似，颜色才不会像 2.2 那样发闷。
+    return [r ** 2.0, g ** 2.0, b ** 2.0, alpha];
 }
 
 export function rgbaToHex(color: [number, number, number, number]): string {
@@ -60,7 +64,7 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
         return m;
     };
 
-    const make = (colorHex: string, options: DioramaMaterialOptions = {}): Material => {
+    const makeRaw = (color: [number, number, number, number], options: DioramaMaterialOptions = {}): Material => {
         const defines: Record<string, boolean> = {};
         if (options.vertexColor) defines.USE_VERTEX_COLOR = true;
         if (options.unlit) defines.USE_UNLIT = true;
@@ -71,13 +75,12 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
             defines,
         } as unknown as IMaterialInfo);
 
-        const [r, g, b] = hexToLinear(colorHex);
-        m.setProperty('mainColor', new Vec4(r, g, b, options.alpha ?? 1));
-        m.setProperty('shadeTint', new Vec4(...hexToLinear(SHADE_TINT)));
-        m.setProperty('lightColor', new Vec4(...hexToLinear(LIGHT_TINT)));
-        m.setProperty('ambientSky', new Vec4(...hexToLinear(AMBIENT_SKY)));
-        m.setProperty('ambientGround', new Vec4(...hexToLinear(AMBIENT_GROUND)));
-        m.setProperty('fogColor', new Vec4(...hexToLinear(VISUAL_PALETTE.fog)));
+        m.setProperty('mainColor', new Vec4(color[0], color[1], color[2], color[3]));
+        m.setProperty('shadeTint', new Vec4(...hexToSrgb(SHADE_TINT)));
+        m.setProperty('lightColor', new Vec4(...hexToSrgb(LIGHT_TINT)));
+        m.setProperty('ambientSky', new Vec4(...hexToSrgb(AMBIENT_SKY)));
+        m.setProperty('ambientGround', new Vec4(...hexToSrgb(AMBIENT_GROUND)));
+        m.setProperty('fogColor', new Vec4(...hexToSrgb(VISUAL_PALETTE.fog)));
         m.setProperty('lightDir', new Vec4(0.35, 0.8, 0.45, 0));
         m.setProperty('fogStart', FOG_START);
         m.setProperty('fogEnd', FOG_END);
@@ -86,12 +89,18 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
         return m;
     };
 
+    const make = (colorHex: string, options: DioramaMaterialOptions = {}): Material => {
+        const [r, g, b] = hexToSrgb(colorHex);
+        return makeRaw([r, g, b, options.alpha ?? 1], options);
+    };
+
     return {
         lit: (colorHex, options = {}) => {
             const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.alpha ?? 1}`;
             const key = options.cacheKey ? `${base}:${options.cacheKey}` : base;
             return memo(key, () => make(colorHex, options));
         },
+        litLinear: (color, options = {}) => memo(`lin:${color.join(',')}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${color[3]}`, () => makeRaw(color, options)),
         hero: () => memo('hero', () => make('#FFFFFF', { vertexColor: true, ao: true })),
         sky: () => memo('sky', () => make(VISUAL_PALETTE.skyTop, { unlit: true, ao: false })),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => make('#FFFFFF', { transparent: true, unlit: true, ao: false, alpha })),
@@ -99,13 +108,13 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
             const key = `glow:${colorHex}:${intensity}`;
             return memo(key, () => {
                 const m = make(colorHex, { unlit: true, ao: false });
-                const [r, g, b] = hexToLinear(colorHex);
+                const [r, g, b] = hexToSrgb(colorHex);
                 m.setProperty('mainColor', new Vec4(r * intensity, g * intensity, b * intensity, 1));
                 return m;
             });
         },
         fog: (material) => {
-            material.setProperty('fogColor', new Vec4(...hexToLinear(VISUAL_PALETTE.fog)));
+            material.setProperty('fogColor', new Vec4(...hexToSrgb(VISUAL_PALETTE.fog)));
             material.setProperty('fogStart', FOG_START);
             material.setProperty('fogEnd', FOG_END);
             return material;

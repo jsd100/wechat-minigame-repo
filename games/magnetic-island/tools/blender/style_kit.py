@@ -51,9 +51,11 @@ def srgb_to_linear(channel: float) -> float:
 
 
 def hex_to_rgba(hex_color: str, alpha: float = 1.0) -> Tuple[float, float, float, float]:
+    # Cocos 输出端会做 LinearToSRGB；这里用 gamma 2.0 近似写入线性分量，
+    # 让最终显示色贴近色板。与 runtime/visual/diorama/material.ts 的 hexToSrgb 必须同步。
     h = hex_color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
-    return (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), alpha)
+    return (r ** 2.0, g ** 2.0, b ** 2.0, alpha)
 
 
 def reset_scene() -> None:

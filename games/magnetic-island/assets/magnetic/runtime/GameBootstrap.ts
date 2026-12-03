@@ -38,9 +38,14 @@ type IGeometry = primitives.IGeometry;
 import { CYAN, ENAMEL, loadMaterials, makeMaterial, makeSkyTexture } from './visual/material-lib';
 import type { MaterialLibrary } from './visual/material-lib';
 import { ISLAND_RADIUS, TOWER_HEIGHT, enamelPanel, gear, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
-import { GRASS_TOP_Y, buildGrassEdge, buildIslandTop, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
+import { GRASS_TOP_Y, buildFlowers, buildGrassEdge, buildIslandTop, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
 import type { PileEnamel } from './visual/island-kit';
 import { GoalProp } from './visual/goal-prop';
+import { buildDioramaBackground } from './visual/diorama/background';
+import { hexToSrgb } from './visual/diorama/material';
+import { VISUAL_PALETTE } from '../core/visual-palette';
+import { decorateStyleHeroes, readStyleLab } from './visual/diorama/style-lab';
+import { instantiateIsland, loadDioramaAssets, type DioramaAssetKit } from './visual/diorama/asset-kit';
 
 /** 可拆连接点的颜色：珊瑚红螺栓。全场景只有“可以点掉的东西”用这个颜色。 */
 const BOLT = [0.95, 0.30, 0.18, 1] as [number, number, number, number];
@@ -173,6 +178,7 @@ export class GameBootstrap extends Component {
     /** 本关生成的所有节点（不含 HUD），换关/重绘时整体销毁。 */
     private generated: Node[] = [];
     private lib: MaterialLibrary | null = null;
+    private art: DioramaAssetKit = { island: null };
     private rig: CameraRig | null = null;
     private router: InputRouter | null = null;
     private camera: Camera | null = null;
@@ -198,6 +204,22 @@ export class GameBootstrap extends Component {
 
         // 世界只建一次：首页和关卡共用同一座岛，避免进关时重建成两套美术
         this.lib = await loadMaterials(effect);
+        this.art = await loadDioramaAssets();
+
+        // 风格实验室：只建岛体 blockout + 360° 背景 + 材质，不建关卡、磁核、HUD。
+        const styleLab = readStyleLab();
+        if (styleLab) {
+            this.setupCamera('suck');
+            this.buildEnvironment();
+            // 风格实验室使用真实岛体（GLB 优先）+ 专用英雄件剪影。
+            const island = this.buildIsland('suck');
+            decorateStyleHeroes(island, this.lib as MaterialLibrary);
+            buildDioramaBackground(this.node, this.lib as MaterialLibrary);
+            this.rig?.setView(styleLab.yawDeg, styleLab.pitchDeg);
+            this.ready = true;
+            return;
+        }
+
         this.settings = loadSettings();
         Sfx.enabled = this.settings.sound;
         setHapticsEnabled(this.settings.haptic);
@@ -361,6 +383,7 @@ export class GameBootstrap extends Component {
         this.setupCamera('suck');
         this.lib = await loadMaterials(effect);
         this.buildEnvironment();
+        this.art = await loadDioramaAssets();
         this.buildIsland('suck');
         this.ready = true;
         if (!this.sfx) this.sfx = Sfx.load(this.node);
@@ -610,7 +633,7 @@ export class GameBootstrap extends Component {
         const camera = scene.getChildByName('Main Camera')?.getComponent(Camera);
         if (camera) {
             camera.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-            camera.clearColor = Color.fromHEX(new Color(), '#d9edfa');
+            camera.clearColor = Color.fromHEX(new Color(), VISUAL_PALETTE.skyHorizon);
             camera.visibility = Layers.Enum.DEFAULT;
         }
         const light = scene.getChildByName('Main Light')?.getComponent(DirectionalLight);
@@ -640,8 +663,8 @@ export class GameBootstrap extends Component {
             fill.shadowEnabled = false;
         }
         const ambient = scene.globals.ambient;
-        ambient.skyColor = new Vec4(0.74, 0.87, 1.0, 1);
-        ambient.groundAlbedo = new Vec4(0.66, 0.60, 0.47, 1);
+        ambient.skyColor = new Vec4(...hexToSrgb(VISUAL_PALETTE.skyTop));
+        ambient.groundAlbedo = new Vec4(...hexToSrgb(VISUAL_PALETTE.rockShade));
         ambient.skyIllum = 26000;
         // 天空球：运行时渐变贴图自发光，负缩放翻面
         const sky = new Node('天空');
@@ -664,26 +687,28 @@ export class GameBootstrap extends Component {
         const host = new Node('云海');
         host.layer = Layers.Enum.DEFAULT;
         host.setParent(this.node.scene);
+        host.setScale(0.9, 0.9, 0.9);
+        host.setPosition(0, -0.6, 0);
         // 三层云：越靠下越暗（天光照不到云底），越靠上越亮；单层同色会读成一排塑料球
-        const layers: Array<[Array<[number, number, number, number]>, [number, number, number, number], number]> = [
+        const layers: Array<[Array<[number, number, number, number]>, string, number]> = [
             [
                 [[-1.1, -6.6, -1.1, 2.0], [1.8, -6.7, 0.35, 1.85], [3.9, -6.6, -1.45, 1.5], [-3.7, -6.5, 0.55, 1.6], [0.35, -6.8, -2.85, 1.65], [2.7, -6.9, -3.2, 1.35]],
-                [0.612, 0.690, 0.812, 1],
+                '#DCE8DD',
                 0.44,
             ],
             [
                 [[-0.35, -5.9, -0.2, 1.6], [1.7, -6.0, 0.9, 1.4], [-2.2, -5.9, 1.1, 1.48], [0.9, -6.1, -1.8, 1.45], [-1.6, -6.2, -2.2, 1.28], [3.5, -6.0, -0.55, 1.12], [-3.5, -6.1, -0.9, 1.2]],
-                [0.760, 0.820, 0.906, 1],
+                '#EDF2E6',
                 0.48,
             ],
             [
                 [[-0.2, -5.25, 0.1, 1.32], [2.1, -5.4, 1.2, 1.05], [-2.25, -5.45, 0.85, 1.0], [1.0, -5.65, -1.65, 1.08], [-1.35, -5.7, -2.0, 0.96]],
-                [0.880, 0.912, 0.965, 1],
+                VISUAL_PALETTE.cloudLit,
                 0.52,
             ],
         ];
         for (const [puffs, color, flat] of layers) {
-            const mat = lib.flat(color);
+            const mat = lib.cloudTint(color, 1);
             for (const [x, y, z, r] of puffs) {
                 const n = new Node('云团');
                 n.layer = Layers.Enum.DEFAULT;
@@ -699,21 +724,64 @@ export class GameBootstrap extends Component {
 
     private buildIsland(mode: 'legacy' | 'suck' = 'legacy'): Node {
         const lib = this.lib as MaterialLibrary;
+        if (mode === 'suck') {
+            const glbIsland = instantiateIsland(this.art);
+            if (glbIsland) {
+                glbIsland.name = '浮岛';
+                glbIsland.layer = Layers.Enum.DEFAULT;
+                glbIsland.setParent(this.node);
+                glbIsland.setPosition(0, 0, 0);
+                for (const renderer of glbIsland.getComponentsInChildren(MeshRenderer)) {
+                    renderer.material = lib.hero();
+                    renderer.shadowCastingMode = 1;
+                    renderer.receiveShadow = 1;
+                }
+                this.addMeshNode(glbIsland, '小花', buildFlowers(20), lib.enamel([0.98, 0.94, 0.78, 1]), false);
+                this.islandRoot = glbIsland;
+                return glbIsland;
+            }
+        }
         const island = new Node('浮岛');
         island.layer = Layers.Enum.DEFAULT;
         island.setParent(this.node);
         this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
         // 岩层一层一个节点、一层一个明度：层状结构靠明度差读出来，这是低多边形风的关键
+        const rockColors = [VISUAL_PALETTE.rockLit, VISUAL_PALETTE.rockMid, VISUAL_PALETTE.rockShade, '#8A6B3F', '#6F5633'];
         buildRockBase().forEach((mesh, i) => {
-            const shade = 0.96 - i * 0.075;
-            const mat = lib.flat([0.867 * shade, 0.757 * shade, 0.569 * shade, 1]);
+            const [r, g, b] = hexToSrgb(rockColors[i]);
+            const mat = lib.flat([r, g, b, 1]);
             this.addMeshNode(island, `岩层${i}`, mesh, mat);
         });
+        // 崖壁碎岩：一圈低面数石块，打断圆柱形轮廓，让岛底从任何 yaw 都不像一块蛋糕。
+        const crags = new GeometryBuilder();
+        for (let i = 0; i < 12; i += 1) {
+            const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.06;
+            const r = ISLAND_RADIUS * (0.76 + (i % 4) * 0.035);
+            const sx = 0.26 + (i % 4) * 0.05;
+            const sy = 0.30 + (i % 3) * 0.09;
+            crags.add({
+                geometry: primitives.sphere(1, { segments: 5 }),
+                position: v(Math.cos(a) * r, -0.46 - (i % 3) * 0.18, Math.sin(a) * r),
+                rotation: v((i % 7) * 13, (i / 12) * 360, (i % 5) * 9),
+                scale: v(sx, sy, sx * 0.9),
+            });
+        }
+        const [cr, cg, cb] = hexToSrgb(VISUAL_PALETTE.rockShade);
+        this.addMeshNode(island, '崖壁碎岩', crags.build(), lib.flat([cr, cg, cb, 1]));
+        // 岩层暗缝：低模岩壁靠“层间暗线”读厚度，比加更多面更有效。
+        const seams = new GeometryBuilder();
+        const seamY = [-0.22, -0.55, -0.88, -1.20];
+        for (let i = 0; i < seamY.length; i += 1) {
+            const rr = ISLAND_RADIUS * (0.96 - i * 0.16);
+            seams.add({ geometry: primitives.torus(rr, 0.022, { radialSegments: 6, tubularSegments: 56 }), position: v(0, seamY[i], 0) });
+        }
+        const [sr, sg, sb] = hexToSrgb('#7A5C35');
+        this.addMeshNode(island, '岩层暗缝', seams.build(), lib.flat([sr, sg, sb, 1]));
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => mode === 'legacy'
             ? Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS
             : Math.hypot(x, z) < 2.35; // 吞噬玩法：中间是玩法区，草只留在岛缘外圈，不然会把小件埋掉
-        this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.flat([0.318, 0.494, 0.196, 1]), false);
+        this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.flat([...hexToSrgb(VISUAL_PALETTE.grassDeep)] as [number, number, number, number]), false);
         this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 10 : 8, offBridge), lib.tuft(), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();

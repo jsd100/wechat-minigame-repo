@@ -110,7 +110,7 @@ CCProgram diorama-fs %{
       float band = smoothstep(0.35, 0.65, ndl);
       vec3 lit = mix(shadeTint.rgb, lightColor.rgb, band);
       vec3 ambient = mix(ambientGround.rgb, ambientSky.rgb, n.y * 0.5 + 0.5);
-      vec3 color = mainColor.rgb * (lit * 0.72 + ambient * 0.50);
+      vec3 color = mainColor.rgb * (lit * 0.62 + ambient * 0.38);
     #endif
 
     float ao = 1.0;

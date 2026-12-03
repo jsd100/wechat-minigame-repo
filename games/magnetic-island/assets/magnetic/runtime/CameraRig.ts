@@ -2,11 +2,10 @@
 // 距离按场景包围盒在“当前视角”下的投影宽度自适应：正对时画面更大更清楚，转到斜角时平滑拉远一点保证岛不出框。
 // 距离变化带阻尼，旋转过程中只做缓慢的推拉，不突兀。
 import { _decorator, Camera, Component, Node, screen, tween, Tween, Vec3 } from 'cc';
+import { CAMERA_CONFIG } from '../core/camera-config';
 
 const { ccclass } = _decorator;
 
-/** 俯仰角：24° 时岛面在屏幕上被压得太扁，抬到 30° 让浮岛摊开、可操作区域更大。 */
-const PITCH_DEG = 30;
 /** 整屏横向滑动对应的旋转角度。 */
 const FULL_SWIPE_DEG = 150;
 /** 快速轻扫时把吸附方向往滑动方向推一下，避免回弹。 */
@@ -14,8 +13,6 @@ const FLICK_NUDGE_DEG = 18;
 const STEP_DEG = 45;
 const SNAP_SECONDS = 0.3;
 const DEG2RAD = Math.PI / 180;
-/** 竖屏水平视场极窄，略放宽 FOV 换取更大的主体占比（仍保持受控透视）。 */
-const FOV_DEG = 55;
 
 @ccclass('CameraRig')
 export class CameraRig extends Component {
@@ -27,6 +24,7 @@ export class CameraRig extends Component {
     private halfH = 1;
     private distance = 12;
     private yaw = 0;
+    private pitchDeg: number = CAMERA_CONFIG.pitchDeg;
     private locked = false;
     private shakeAmp = 0;
     private shakeT = 0;
@@ -36,7 +34,7 @@ export class CameraRig extends Component {
     bind(cameraNode: Node, camera: Camera | null): void {
         this.cameraNode = cameraNode;
         this.camera = camera;
-        if (camera) camera.fov = FOV_DEG;
+        if (camera) camera.fov = CAMERA_CONFIG.fovDeg;
         this.apply();
     }
 
@@ -59,7 +57,7 @@ export class CameraRig extends Component {
     private fitDistance(_yawDeg: number): number {
         const windowSize = screen.windowSize;
         const aspect = windowSize.height > 0 ? windowSize.width / windowSize.height : 0.5;
-        const vFov = (this.camera?.fov ?? FOV_DEG) * DEG2RAD;
+        const vFov = (this.camera?.fov ?? CAMERA_CONFIG.fovDeg) * DEG2RAD;
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
         // 取两个水平半轴里大的那个作为固定需求：旋转视角时距离完全不变，
         // 岛在屏幕上始终是同一圈大小。斜角时岛缘会被裁掉一点，换来可玩面积恒定
@@ -69,8 +67,8 @@ export class CameraRig extends Component {
         const dHorizontal = (projectedHalfW * 1.05 + 0.10) / Math.tan(hFov / 2);
         // 竖向需求：纵深按 sin(pitch) 压缩、高度按 cos(pitch) 投影，不能用 halfH 直接除，
         // 否则竖塔会把相机推得过远
-        const dVertical = (this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + this.halfH * Math.cos(PITCH_DEG * DEG2RAD) + 0.5) / Math.tan(vFov / 2);
-        return Math.max(dHorizontal, dVertical);
+        const dVertical = (this.halfD * Math.sin(this.pitchDeg * DEG2RAD) + this.halfH * Math.cos(this.pitchDeg * DEG2RAD) + 0.5) / Math.tan(vFov / 2);
+        return Math.max(dHorizontal, dVertical) * CAMERA_CONFIG.framingScale;
     }
 
     /** 距离向当前视角的合适值缓慢靠拢（每帧调用）。 */
@@ -121,6 +119,16 @@ export class CameraRig extends Component {
     }
 
     get currentYaw(): number { return this.yaw; }
+    get currentPitch(): number { return this.pitchDeg; }
+
+    /** 风格实验室/验收用：直接落到指定 yaw/pitch，不经过吸附动画。 */
+    setView(yawDeg: number, pitchDeg: number = CAMERA_CONFIG.pitchDeg): void {
+        if (this.snapProxy) { Tween.stopAllByTarget(this.snapProxy); this.snapProxy = null; }
+        this.yaw = yawDeg;
+        this.pitchDeg = pitchDeg;
+        this.distance = this.fitDistance(this.yaw);
+        this.apply();
+    }
 
     /** 首页背景缓慢自转：按角速度推 yaw，不走吸附。 */
     spin(dt: number, degPerSec: number): void {
@@ -145,7 +153,7 @@ export class CameraRig extends Component {
     private apply(ox = 0, oy = 0): void {
         if (!this.cameraNode) return;
         const yawRad = this.yaw * DEG2RAD;
-        const pitchRad = PITCH_DEG * DEG2RAD;
+        const pitchRad = this.pitchDeg * DEG2RAD;
         const horizontal = this.distance * Math.cos(pitchRad);
         this.cameraNode.setPosition(
             this.target.x + horizontal * Math.sin(yawRad) + ox,

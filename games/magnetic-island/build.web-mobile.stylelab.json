@@ -1,0 +1,12 @@
+{
+  "platform": "web-mobile",
+  "outputName": "web-stylelab",
+  "buildPath": "project://build",
+  "debug": false,
+  "packages": {
+    "web-mobile": {
+      "orientation": "portrait",
+      "embedWebDebugger": false
+    }
+  }
+}
