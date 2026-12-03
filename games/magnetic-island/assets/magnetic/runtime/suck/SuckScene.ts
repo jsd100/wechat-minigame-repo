@@ -425,8 +425,11 @@ export class SuckScene extends Component {
         const radius = this.sinking ? 6.4 : effRadius(this.level_, this.combo);
         let gained = 0;
 
+        const camNode = this.camera?.node ?? null;
         for (const it of this.items) {
             if (!it.alive) continue;
+            // 插画贴片每帧对准相机：相机一转向，纸片不能变成一张侧立的线
+            it.faceCamera(camNode);
             if (it.def.fixed) continue;
             if (it.state === 'idle' && !it.locked) {
                 const p = it.pos;

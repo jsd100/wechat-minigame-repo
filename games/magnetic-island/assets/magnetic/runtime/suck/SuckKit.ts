@@ -118,7 +118,8 @@ export function attachItemVisual(node: Node, item: SuckItemDef, lib: MaterialLib
     const m = meshesFor(item);
     const mats: Material[] = [];
     if (m.brass) {
-        const mat = item.kind === 'rock' ? lib.stone() : lib.brass(item.fixed ? 3 : 1);
+        // 岩柱用纯色：石块贴图铺到 0.9 半径的圆柱上，1.5 次平铺会把石头放大成草垛
+        const mat = item.kind === 'rock' ? lib.flat([0.63, 0.57, 0.47, 1]) : lib.brass(item.fixed ? 3 : 1);
         attachMesh(node, m.brass, mat, !item.fixed);
         mats.push(mat);
     }

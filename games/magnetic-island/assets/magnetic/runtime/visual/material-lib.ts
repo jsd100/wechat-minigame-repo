@@ -30,6 +30,11 @@ export interface MaterialLibrary {
     tuft(): Material;
     /** 云朵贴片（半透明，配 Billboard 用）。alpha 决定云层的远近虚实。 */
     cloud(alpha?: number): Material;
+    /**
+     * 手绘 sprite：等距插画贴片。贴图异步补上，补上之前是一片白，
+     * 所以调用方必须保证"第一帧就渲染"不是关键（物件都是静态摆放，晚一帧无所谓）。
+     */
+    sprite(key: string): Material;
     /** 自发光（磁力光带 / 插座光环）。 */
     glow(color: [number, number, number, number], intensity?: number): Material;
     /** 纯色哑光（花瓣、远景等）。 */
@@ -124,6 +129,7 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         loadTexture('textures/cloud'),
     ]);
     const cache = new Map<string, Material>();
+    const spriteCache = new Map<string, Material>();
     const memo = (key: string, make: () => Material): Material => {
         let m = cache.get(key);
         if (!m) { m = make(); cache.set(key, m); }
@@ -210,6 +216,23 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             if (cloud) m.setProperty('mainTexture', cloud);
             return m;
         }),
+        sprite: (key) => {
+            const hit = spriteCache.get(key);
+            if (hit) return hit;
+            const m = makeMaterial(standard, { USE_ALBEDO_MAP: true, USE_ALPHA_TEST: true });
+            m.setProperty('mainColor', new Vec4(1, 1, 1, 1));
+            m.setProperty('alphaThreshold', 0.42);
+            // 贴图本身已经是"画好的成品光"，材质只做轻微着色，粗糙度拉满避免二次高光
+            m.setProperty('roughness', 0.92);
+            m.setProperty('metallic', 0);
+            m.setProperty('specularIntensity', 0.15);
+            spriteCache.set(key, m);
+            resources.load(`textures/sprites/${key}/texture`, Texture2D, (err: Error | null, tex: Texture2D) => {
+                if (!err && tex) { tex.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE); m.setProperty('mainTexture', tex); }
+                else console.warn(`[magnetic] sprite 加载失败: ${key}`, err?.message ?? '');
+            });
+            return m;
+        },
         glow: (color, intensity = 2.2) => memo(`glow:${color.join(',')}:${intensity}`, () => {
             const m = makeMaterial(standard, {});
             m.setProperty('mainColor', new Vec4(0.02, 0.05, 0.05, 1));
