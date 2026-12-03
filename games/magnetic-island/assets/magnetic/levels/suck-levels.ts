@@ -224,8 +224,9 @@ const plinthItems: SuckItemDef[] = PLINTH_IDS.map((id, i) => {
         id,
         kind: 'panel',
         mass: 9,
-        pos: [DECK_X + Math.cos(a) * 0.8, G + 0.26, DECK_Z + Math.sin(a) * 0.8],
-        size: [0.46, 0.34, 0.46],
+        // 墩子做成细高的柱子：从岛面一直顶到平台底面，才看得出“是它们在撑着”
+        pos: [DECK_X + Math.cos(a) * 0.72, G + 0.52, DECK_Z + Math.sin(a) * 0.72],
+        size: [0.36, 1.04, 0.36],
         color: 'cream',
         yaw: (a * 180) / Math.PI,
         group: 'deck',
@@ -253,7 +254,8 @@ const pitItems: SuckItemDef[] = pitIds.map((id, i) => {
 
 const deckItem: SuckItemDef = {
     id: 'deck-0', kind: 'panel', mass: 22,
-    pos: [DECK_X, G + 1.02, DECK_Z], size: [1.9, 0.16, 1.9],
+    // 平台架在四根柱子顶上，离岛面 1.1：下面压着矿口，抬起来才看得见缝隙
+    pos: [DECK_X, G + 1.14, DECK_Z], size: [1.7, 0.16, 1.7],
     color: 'teal', yaw: 6,
     supportBy: PLINTH_IDS, group: 'deck',
 };
@@ -272,7 +274,7 @@ const islandDItems: SuckItemDef[] = [
 export const suck4: SuckLevelDef = {
     id: 'suck-4',
     title: '选柱子',
-    brief: '平台底下压着矿口：留哪根墩子，决定它往哪边倒',
+    brief: '四根柱子撑着板，板下有矿',
     duration: 120,
     islandRadius: 3.2,
     items: islandDItems,

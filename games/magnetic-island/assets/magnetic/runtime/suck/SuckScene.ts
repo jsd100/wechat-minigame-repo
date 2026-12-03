@@ -54,6 +54,8 @@ export class SuckScene extends Component {
     private readonly exposed = new Set<string>();
     /** 最后一个被吸走的承重件位置：全死时才需要它来判断倒向。 */
     private lastRootDead: { x: number; z: number } | null = null;
+    /** 拆掉第一根柱子后改一次提示，避免一上来就讲“留哪根”却没说清在拆什么。 */
+    private rootHinted = false;
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
@@ -81,6 +83,8 @@ export class SuckScene extends Component {
         sfx?: Sfx,
         island?: Node | null,
     ): void {
+        // 复用同一个组件时先把上一局的节点收干净，否则每进一次关就叠一套
+        this.cleanup();
         this.level = level;
         this.lib = lib;
         this.camera = camera;
@@ -104,6 +108,7 @@ export class SuckScene extends Component {
         this.slowT = 0;
         this.exposed.clear();
         this.lastRootDead = null;
+        this.rootHinted = false;
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
         // 可吸物挂在岛体下：岛下沉时物件跟着掉，磁核留在原地把零件往上拽
@@ -137,19 +142,28 @@ export class SuckScene extends Component {
         input.on(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
     }
 
+    /**
+     * 清掉上一局留下的节点。begin 复用时必须先跑一遍：
+     * 之前只在 dispose 里清，直接从首页/结算进关会把上一套岛面、磁核留在场景里，
+     * 进几次关就叠几套（表现为岛上有好几个磁核、凹坑糊成一片）。
+     */
+    private cleanup(): void {
+        for (const it of this.items) it.dispose();
+        this.items = [];
+        this.root?.destroy();
+        this.root = null;
+        // 磁核挂在 parent 上（不随 root 一起销毁），必须单独收掉
+        this.core?.node.destroy();
+        this.core = null;
+    }
+
     dispose(): void {
         this.running = false;
         input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);
         input.off(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
         input.off(Input.EventType.TOUCH_END, this.onTouchEnd, this);
         input.off(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
-        for (const it of this.items) it.dispose();
-        this.items = [];
-        this.root?.destroy();
-        this.root = null;
-        // 磁核挂在 parent 上（不随 root 一起销毁），回首页时必须单独收掉，否则会留在岛中央
-        this.core?.node.destroy();
-        this.core = null;
+        this.cleanup();
     }
 
     // ---------- 场景 ----------
@@ -396,6 +410,18 @@ export class SuckScene extends Component {
                 this.core.pulse(0.22);
                 this.sfx?.play('whoosh', 0.7);
                 this.hud?.hint(tierHint(next.level));
+            }
+        }
+
+        // 拆掉第一根柱子后再讲“留哪根”，这时玩家已经知道自己拆的是什么
+        if (!this.rootHinted && this.level.pit && this.level.collapseRoots) {
+            const dead = this.level.collapseRoots.filter((id) => {
+                const r = this.items.find((x) => x.def.id === id);
+                return r && !r.alive;
+            }).length;
+            if (dead >= 1) {
+                this.rootHinted = true;
+                this.hud?.hint('再拆两根——留哪根，板子就往反方向倒');
             }
         }
 
