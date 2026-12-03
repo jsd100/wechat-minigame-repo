@@ -226,6 +226,9 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             m.setProperty('roughness', 0.92);
             m.setProperty('metallic', 0);
             m.setProperty('specularIntensity', 0.15);
+            // 插画自带明暗，再吃一遍场景光会发闷；补一点自发光把它提回画好的亮度
+            m.setProperty('emissive', new Vec4(1, 1, 1, 1));
+            m.setProperty('emissiveScale', new Vec3(0.13, 0.13, 0.13));
             spriteCache.set(key, m);
             resources.load(`textures/sprites/${key}/texture`, Texture2D, (err: Error | null, tex: Texture2D) => {
                 if (!err && tex) { tex.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE); m.setProperty('mainTexture', tex); }

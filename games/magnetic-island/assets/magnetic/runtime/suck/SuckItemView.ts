@@ -8,18 +8,36 @@ import { attachItemVisual } from './SuckKit';
 /** 已经有手绘插画的物件：只有出现在这里的 kind 才走 sprite，其余仍旧用几何体。 */
 // 实测塔身不能 sprite 化：塔是 3~4 段叠起来的，每段一张 1:1 插画会变成一摞纸片。
 // 适合的是"单体、轮廓简单、几何体读不出细节"的件，先留空，等对应插画齐了再逐个打开。
-const SPRITE_KINDS: ReadonlySet<string> = new Set(['gear']);
+// panel 试过，不行：搪瓷板是 0.08 厚的躺平板，插画贴到竖直面片上会立起来，
+// 满岛碎白片比原来的薄板更乱。躺平的薄件不能用竖直 sprite。
+const SPRITE_KINDS: ReadonlySet<string> = new Set(['gear', 'rock', 'base']);
 const FLIP_Y = new Quat();
 Quat.fromAxisAngle(FLIP_Y, Vec3.UNIT_Y, Math.PI);
 /** 所有 sprite 共用一张 1×1 面片。 */
 let quadMesh: ReturnType<typeof utils.createMesh> | null = null;
 
+/** 字符串哈希：同一关里的岩柱按 id 分流到三张不同形状的插画，避免一眼看出复制。 */
+function hashOf(id: string): number {
+    let h = 0;
+    for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) | 0;
+    return Math.abs(h);
+}
+
 function spriteKeyFor(def: SuckItemDef): string {
     if (!SPRITE_KINDS.has(def.kind)) return '';
-    // 齿轮只有黄铜一色，其余 kind 按搪瓷色分图
+    // 齿轮/基座只有黄铜一色，其余 kind 按搪瓷色分图
     if (def.kind === 'gear') return 'gear';
-    const color = def.kind === 'rock' ? 'grey' : (def.color ?? 'cream');
-    return `${def.kind}-${color}`;
+    if (def.kind === 'base') return 'base';
+    if (def.kind === 'rock') return `rock-${hashOf(def.id) % 3}`;
+    return `panel-${def.color ?? 'cream'}`;
+}
+
+/** 各 kind 的画布倍数：插画四周留白不同，统一倍数会让岩石过大、板过小。 */
+function spriteScaleFor(kind: string): number {
+    if (kind === 'gear') return 1.45;
+    if (kind === 'base') return 1.12;
+    if (kind === 'rock') return 1.02;
+    return 1.3;
 }
 
 export type ItemState = 'idle' | 'struggle' | 'pulling' | 'dead';
@@ -77,8 +95,7 @@ export class SuckItemView {
     private attachSprite(def: SuckItemDef, lib: MaterialLibrary): void {
         if (!quadMesh) quadMesh = utils.createMesh(primitives.quad());
         // 插画自带厚度和投影，画布按最大边放大一点，避免比原几何显得小
-        // 1.45：插画四周留白比几何包围盒多，按 1.15 会明显偏小
-        const s = Math.max(def.size[0], def.size[1], def.size[2]) * 1.45;
+        const s = Math.max(def.size[0], def.size[1], def.size[2]) * spriteScaleFor(def.kind);
         const n = new Node('贴片');
         n.layer = Layers.Enum.DEFAULT;
         n.setParent(this.spin);
