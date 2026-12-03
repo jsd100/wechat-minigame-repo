@@ -1,0 +1,34 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { join } = require('node:path');
+const root = process.env.MAGNETIC_TEST_DIR;
+const { VISUAL_PALETTE } = require(join(root, 'core/visual-palette.js'));
+const { CAMERA_CONFIG } = require(join(root, 'core/camera-config.js'));
+const { HERO_ASSETS, ITEM_VISUAL_SCALE } = require(join(root, 'core/visual-manifest.js'));
+
+test('色板：关键角色与参考图一致', () => {
+    assert.equal(VISUAL_PALETTE.skyTop, '#9DD2DD');
+    assert.equal(VISUAL_PALETTE.skyHorizon, '#EBF1E3');
+    assert.equal(VISUAL_PALETTE.grassLit, '#B6CF62');
+    assert.equal(VISUAL_PALETTE.rockLit, '#C9A96E');
+    assert.equal(VISUAL_PALETTE.tealLit, '#79CEC0');
+    assert.equal(VISUAL_PALETTE.fog, '#F5F7EB');
+    assert.equal(Object.keys(VISUAL_PALETTE).length, 19);
+});
+
+test('相机：在任意角度口径内', () => {
+    assert.ok(CAMERA_CONFIG.fovDeg >= 42 && CAMERA_CONFIG.fovDeg <= 45);
+    assert.ok(CAMERA_CONFIG.pitchDeg >= 24 && CAMERA_CONFIG.pitchDeg <= 26);
+    assert.ok(CAMERA_CONFIG.framingScale >= 1.20 && CAMERA_CONFIG.framingScale <= 1.30);
+    assert.ok(CAMERA_CONFIG.islandWidthRatio >= 0.68 && CAMERA_CONFIG.islandWidthRatio <= 0.72);
+});
+
+test('英雄件清单：数量、预算、动态标记齐全', () => {
+    assert.ok(HERO_ASSETS.length >= 12);
+    for (const a of HERO_ASSETS) {
+        assert.ok(a.file.endsWith('.glb'), `${a.id} 必须是 glb`);
+        assert.ok(a.triBudget[0] <= a.triBudget[1]);
+        assert.equal(typeof a.dynamic, 'boolean');
+    }
+    assert.ok(ITEM_VISUAL_SCALE >= 1.3 && ITEM_VISUAL_SCALE <= 1.6);
+});
