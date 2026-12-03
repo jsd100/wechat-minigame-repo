@@ -373,14 +373,14 @@ const islandEItems: SuckItemDef[] = [
     slabItem, ...slabPit,
     ...eLegs, ...eBody, eCap,
     ...scatter(51, 's', {
-        kind: 'screw', count: 40, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.55, rMax: 2.9,
+        kind: 'screw', count: 40, mass: 0.9, size: [0.30, 0.32, 0.30], rMin: 1.55, rMax: 2.9,
         avoid: (x, z) => Math.hypot(x - SLAB_X, z - SLAB_Z) < 1.15 || Math.hypot(x - E_TOWER_X, z - E_TOWER_Z) < 0.95,
     }),
     ...scatter(52, 'g', {
-        kind: 'gear', count: 10, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.75, rMax: 2.9,
+        kind: 'gear', count: 10, mass: 2.6, size: [0.72, 0.16, 0.72], rMin: 1.75, rMax: 2.9,
         avoid: (x, z) => Math.hypot(x - SLAB_X, z - SLAB_Z) < 1.25,
     }),
-    ...scatter(53, 'p', { kind: 'panel', count: 6, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.8, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
+    ...scatter(53, 'p', { kind: 'panel', count: 10, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.8, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
     ...scatter(54, 'b', { kind: 'beam', count: 3, mass: 18, size: [1.0, 0.28, 0.18], rMin: 2.0, rMax: 2.95 }),
     { id: 'base-e', kind: 'base', mass: 60, pos: [2.15, 0.28, 1.6], size: [1.0, 0.48, 1.0] },
 ];

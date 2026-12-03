@@ -264,3 +264,39 @@ test('第五关：浮岛往西南倒能砸够塔腿（连锁够触发）', () =>
     const need = lv.collapseThreshold ?? lv.collapseRoots.length;
     assert.ok(hit.length >= need, `只砸到 ${hit.length} 根塔腿，但塌落需要 ${need} 根`);
 });
+
+// 可通关性：从 0 质量开始，每次只吸“当前等级吸得动的最小件”，模拟最笨的玩家。
+// 如果这样都吸不完，说明存在质量死锁——玩家会卡在某个等级，剩下的全提示“等级不够”。
+function greedyClear(level) {
+    let mass = 0;
+    const alive = new Map(level.items.filter((i) => !i.fixed).map((i) => [i.id, i]));
+    const dead = new Set(level.items.filter((i) => i.fixed).map((i) => i.id));
+    // 被支撑的件要等支撑物先死，否则真实游戏里它一直是 blocked，根本吸不到
+    const unlocked = (it) => !it.supportBy || it.supportBy.every((id) => dead.has(id));
+    let guard = 0;
+    while (alive.size > 0 && guard < 800) {
+        guard += 1;
+        const cap = MAGNET_TIERS[tierForMass(mass).level - 1].massCap;
+        let pick = null;
+        for (const it of alive.values()) {
+            if (it.mass > cap || !unlocked(it)) continue;
+            if (!pick || it.mass < pick.mass) pick = it;
+        }
+        if (!pick) break;
+        alive.delete(pick.id);
+        dead.add(pick.id);
+        mass += pick.mass;
+    }
+    return { left: [...alive.values()], mass };
+}
+
+for (const level of SUCK_LEVELS) {
+    test(`可通关性：${level.id} 不存在质量死锁`, () => {
+        const { left, mass } = greedyClear(level);
+        const names = left.map((i) => `${i.id}:${i.mass}`).join(', ');
+        assert.equal(
+            left.length, 0,
+            `${level.id} 还剩 ${left.length} 件吸不动（累计 ${Math.round(mass)}）：${names}`,
+        );
+    });
+}
