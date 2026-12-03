@@ -1,5 +1,5 @@
 // 材质库：加载贴图，构建共享 PBR 材质（黄铜 / 釉面搪瓷 / 草地 / 岩石 / 自发光）。
-import { EffectAsset, ImageAsset, Material, Texture2D, TextureCube, Vec3, Vec4, gfx, resources } from "cc";
+import { AssetManager, EffectAsset, ImageAsset, Material, Texture2D, TextureCube, Vec3, Vec4, assetManager, gfx, resources } from "cc";
 import type { IMaterialInfo } from "cc";
 
 export const ENAMEL = {
@@ -41,10 +41,30 @@ export interface MaterialLibrary {
     flat(color: [number, number, number, number]): Material;
 }
 
+/**
+ * 美术资源独立成一个 `art` Bundle：它被打进微信小游戏分包，
+ * 主包只留脚本和场景，主包体积才压得进 4MB。
+ * 这个 Bundle 必须在 loadMaterials 之前加载完，否则贴图会全部降级成纯色。
+ */
+let artBundle: AssetManager.Bundle | null = null;
+
+export async function loadArtBundle(): Promise<AssetManager.Bundle | null> {
+    if (artBundle) return artBundle;
+    artBundle = await new Promise<AssetManager.Bundle | null>((resolve) => {
+        assetManager.loadBundle('art', (err: Error | null, bundle: AssetManager.Bundle) => {
+            if (err || !bundle) { console.warn('[magnetic] art bundle 加载失败', err?.message ?? ''); resolve(null); return; }
+            resolve(bundle);
+        });
+    });
+    return artBundle;
+}
+
 function loadTexture(path: string): Promise<Texture2D | null> {
     return new Promise((resolve) => {
         // 注意：图片资源的 Texture2D 子资源路径是 <path>/texture，直接用 <path> 带 Texture2D 类型会查不到
-        resources.load(`${path}/texture`, Texture2D, (err: Error | null, tex: Texture2D) => {
+        // art bundle 缺失时退回内置 resources：两种部署方式共用同一份加载代码
+        const loader: AssetManager.Bundle = resources;
+        loader.load(`${path}/texture`, Texture2D, (err: Error | null, tex: Texture2D) => {
             if (err || !tex) { console.warn(`[magnetic] 贴图加载失败: ${path}`, err?.message ?? ''); resolve(null); return; }
             tex.setWrapMode(Texture2D.WrapMode.REPEAT, Texture2D.WrapMode.REPEAT);
             resolve(tex);
