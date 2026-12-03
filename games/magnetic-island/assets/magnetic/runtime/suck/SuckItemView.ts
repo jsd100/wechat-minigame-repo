@@ -1,6 +1,6 @@
 // 单件可吸物：idle → (struggle) → pulling → dead。
 // 吸附是纯位移 + 缩放，不做物理。质感全靠“先挣扎一下、再被拽走”的节奏。
-import { Layers, MeshRenderer, Node, Quat, Vec3, primitives, tween, utils } from 'cc';
+import { Layers, Material, MeshRenderer, Node, Quat, Vec3, primitives, tween, utils } from 'cc';
 import type { SuckItemDef } from '../../core/suck-types';
 import type { MaterialLibrary } from '../visual/material-lib';
 import { attachItemVisual } from './SuckKit';
@@ -15,6 +15,10 @@ const FLIP_Y = new Quat();
 Quat.fromAxisAngle(FLIP_Y, Vec3.UNIT_Y, Math.PI);
 /** 所有 sprite 共用一张 1×1 面片。 */
 let quadMesh: ReturnType<typeof utils.createMesh> | null = null;
+/** 接地阴影：全岛共用一张圆盘和一个材质实例，200 多件才能合批成一次 draw call。 */
+let shadowMesh: ReturnType<typeof utils.createMesh> | null = null;
+let shadowMat: Material | null = null;
+const SHADOW_COLOR = [0.318, 0.484, 0.203, 1] as const;
 
 /** 字符串哈希：同一关里的岩柱按 id 分流到三张不同形状的插画，避免一眼看出复制。 */
 function hashOf(id: string): number {
@@ -87,6 +91,40 @@ export class SuckItemView {
         // 只放大视觉，吸附判定仍用 def.size，手感不变
         this.spin.setScale(1.3, 1.3, 1.3);
         if (this.spinYaw) this.spin.setRotationFromEuler(0, this.spinYaw, 0);
+        this.shadow = this.attachShadow(parent, def, lib);
+    }
+
+    private readonly shadow: Node | null;
+    private readonly shadowR: number = 0;
+    /** 影子钉在物件底面所在的高度：物件被塌落到别处时影子跟着走，但不会飘起来 */
+    private readonly groundY: number = 0;
+
+    /**
+     * 接地阴影：一圈略暗的软边圆盘。
+     * 没有这一层，物件就是“贴”在草地上的色块；有了影子才有落地感和体积感，
+     * 也是把物件从同色背景里分离出来的最便宜手段（比描边少一半开销）。
+     */
+    private attachShadow(parent: Node, def: SuckItemDef, lib: MaterialLibrary): Node {
+        if (!shadowMesh) {
+            // 16 边形最高点略高、边缘略低，做出中间深边缘浅的软边
+            shadowMesh = utils.createMesh(primitives.cylinder(1, 1, 0.006, { radialSegments: 16 }));
+        }
+        if (!shadowMat) shadowMat = lib.flat([SHADOW_COLOR[0], SHADOW_COLOR[1], SHADOW_COLOR[2], SHADOW_COLOR[3]]);
+        const n = new Node(`影-${def.id}`);
+        n.layer = Layers.Enum.DEFAULT;
+        n.setParent(parent);
+        const bottom = def.pos[1] - def.size[1] * 0.5 + 0.010;
+        n.setPosition(def.pos[0], bottom, def.pos[2]);
+        const r = Math.max(def.size[0], def.size[2]) * 0.60;
+        n.setScale(r, 1, r);
+        const mr = n.addComponent(MeshRenderer) as MeshRenderer;
+        mr.mesh = shadowMesh;
+        mr.material = shadowMat;
+        mr.shadowCastingMode = 0;
+        mr.receiveShadow = 0;
+        (this as { shadowR?: number }).shadowR = r;
+        (this as { groundY?: number }).groundY = bottom;
+        return n;
     }
 
     private spinYaw = 0;
@@ -112,6 +150,13 @@ export class SuckItemView {
 
     /** 让插画永远正对相机：只在 sprite 模式下有意义，几何体模式是空操作。 */
     faceCamera(cam: Node | null): void {
+        // 影子跟随：x/z 跟物件走、y 钉在底面高度，半径跟着物件缩放一起缩
+        if (this.shadow && this.shadow.isValid && this.shadow.active) {
+            const p = this.node.position;
+            this.shadow.setPosition(p.x, this.groundY, p.z);
+            const k = this.node.scale.x * this.shadowR;
+            this.shadow.setScale(Math.max(0.02, k), 1, Math.max(0.02, k));
+        }
         if (!this.sprite || !cam) return;
         const q = new Quat();
         Quat.multiply(q, cam.worldRotation, FLIP_Y);
@@ -180,6 +225,7 @@ export class SuckItemView {
         if (dist < 0.34) {
             this.state = 'dead';
             this.node.active = false;
+            if (this.shadow && this.shadow.isValid) this.shadow.active = false;
             return true;
         }
         const t = Math.min(1, dt * 8);
@@ -261,9 +307,11 @@ export class SuckItemView {
         if (this.state === 'dead') return;
         this.state = 'dead';
         this.node.active = false;
+        if (this.shadow && this.shadow.isValid) this.shadow.active = false;
     }
 
     dispose(): void {
+        if (this.shadow && this.shadow.isValid) this.shadow.destroy();
         this.node.destroy();
     }
 }

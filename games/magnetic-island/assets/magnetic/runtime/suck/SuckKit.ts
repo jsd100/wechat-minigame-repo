@@ -26,19 +26,26 @@ function buildScrew(w: number, h: number, d: number): SuckMeshes {
     const brass = new GeometryBuilder();
     const ink = new GeometryBuilder();
     const r = Math.min(w, d) / 2;
-    const headH = h * 0.24;
-    // 六角头：俯视能数出六个面，一眼读成螺栓而不是蘑菇
-    brass.add({ geometry: cyl(r * 0.80, r * 0.88, headH, 6), position: v(0, h / 2 - headH / 2, 0) });
-    // 头下垫圈：压出一圈亮边，头与杆之间有了层次
-    brass.add({ geometry: cyl(r * 0.94, r * 0.94, h * 0.055, 14), position: v(0, h / 2 - headH - h * 0.028, 0) });
-    // 杆身
-    brass.add({ geometry: cyl(r * 0.36, r * 0.33, h * 0.5, 8), position: v(0, h * 0.0, 0) });
-    // 螺纹：三圈细环，远看是杆身上一段段暗纹
-    for (let i = 0; i < 3; i += 1) {
-        brass.add({ geometry: torus(r * 0.355, r * 0.05), position: v(0, -h * 0.08 - i * h * 0.13, 0) });
+    const headH = h * 0.32;
+    // 立起来、歪 10°：平躺的螺钉在俯视下就是一个圆点，和石屑分不出来。
+    // 竖起来之后“头—垫圈—杆—螺纹”四段高度差全露出来，屏上能读出是一根紧固件
+    const tilt = v(-10, 0, 0);
+    brass.begin(v(0, 0, 0), tilt);
+    // 六角头：用满直径，六个棱面在侧光下有明显明暗差
+    brass.add({ geometry: cyl(r * 1.0, r * 0.96, headH, 6), position: v(0, h / 2 - headH / 2, 0) });
+    // 头下垫圈：比头再外扩一点，压出一道亮边，头和杆之间有了分界
+    brass.add({ geometry: cyl(r * 1.10, r * 1.10, h * 0.055, 14), position: v(0, h / 2 - headH - h * 0.03, 0) });
+    // 杆身：细长，和头形成明显粗细对比
+    brass.add({ geometry: cyl(r * 0.34, r * 0.28, h * 0.54, 8), position: v(0, -h * 0.07, 0) });
+    // 螺纹：五圈粗环，远看是杆身上一串横向暗纹
+    for (let i = 0; i < 5; i += 1) {
+        brass.add({ geometry: torus(r * 0.34, r * 0.075), position: v(0, -h * 0.04 - i * h * 0.105, 0) });
     }
-    // 内六角凹槽：头顶开一口深色，说明这是能拧的
-    ink.add({ geometry: cyl(r * 0.30, r * 0.30, h * 0.028, 6), position: v(0, h / 2 - 0.004, 0) });
+    brass.end();
+    // 内六角凹槽：头顶一口深色，说明这是能拧的
+    ink.begin(v(0, 0, 0), tilt);
+    ink.add({ geometry: cyl(r * 0.36, r * 0.36, headH * 0.62, 6), position: v(0, h / 2 - headH * 0.40, 0) });
+    ink.end();
     return { brass: brass.build(), enamel: null, ink: ink.build() };
 }
 function buildGear(w: number, h: number): SuckMeshes {
@@ -104,29 +111,38 @@ function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
     }
     // 腰线：中间一道外扩黄铜带，把塔身切成上下两段，比例上更像“一层”
     brass.add({ geometry: box(w + 0.018, 0.035, d + 0.018) });
-    // 顶檐：外扩薄板，在下面压出一条硬阴影
-    brass.add({ geometry: box(w + 0.065, 0.032, d + 0.065), position: v(0, h / 2 - 0.014, 0) });
-    // 窗：前后两面各一扇，深色内芯 + 黄铜窗框 + 中梃
+    // 顶檐：外扩薄板，在下面压出一条硬阴影。外扩量加倍，檐口投在塔身上的暗带更明显
+    brass.add({ geometry: box(w + 0.11, 0.038, d + 0.11), position: v(0, h / 2 - 0.016, 0) });
+    brass.add({ geometry: box(w + 0.06, 0.022, d + 0.06), position: v(0, h / 2 - 0.042, 0) });
+    // 窗：前后两面各一扇。窗洞从 w*0.3/h*0.26 放大到 w*0.46/h*0.40——
+    // 原来那两小条在 600px 屏上只有几个像素，根本看不见，塔就只是一个素箱子
     for (const sz of [-1, 1]) {
-        ink.add({ geometry: box(w * 0.3, h * 0.26, 0.018), position: v(0, h * 0.06, sz * (d / 2 - 0.032)) });
-        brass.add({ geometry: box(w * 0.36, 0.016, 0.022), position: v(0, h * 0.06 + h * 0.145, sz * (d / 2 - 0.036)) });
-        brass.add({ geometry: box(w * 0.36, 0.016, 0.022), position: v(0, h * 0.06 - h * 0.145, sz * (d / 2 - 0.036)) });
-        brass.add({ geometry: box(0.016, h * 0.3, 0.022), position: v(w * 0.17, h * 0.06, sz * (d / 2 - 0.036)) });
-        brass.add({ geometry: box(0.016, h * 0.3, 0.022), position: v(-w * 0.17, h * 0.06, sz * (d / 2 - 0.036)) });
+        ink.add({ geometry: box(w * 0.46, h * 0.40, 0.02), position: v(0, h * 0.04, sz * (d / 2 - 0.034)) });
+        brass.add({ geometry: box(w * 0.52, 0.018, 0.024), position: v(0, h * 0.04 + h * 0.215, sz * (d / 2 - 0.038)) });
+        brass.add({ geometry: box(w * 0.52, 0.018, 0.024), position: v(0, h * 0.04 - h * 0.215, sz * (d / 2 - 0.038)) });
+        brass.add({ geometry: box(0.018, h * 0.45, 0.024), position: v(w * 0.255, h * 0.04, sz * (d / 2 - 0.038)) });
+        brass.add({ geometry: box(0.018, h * 0.45, 0.024), position: v(-w * 0.255, h * 0.04, sz * (d / 2 - 0.038)) });
+        // 中梃：把窗分成两格，读成“窗”而不是“一块黑板”
+        brass.add({ geometry: box(0.014, h * 0.40, 0.022), position: v(0, h * 0.04, sz * (d / 2 - 0.040)) });
     }
     return { brass: brass.build(), enamel: enamel.build(), ink: ink.build() };
 }
 
 function buildBase(w: number, h: number, d: number): SuckMeshes {
     const brass = new GeometryBuilder();
+    const ink = new GeometryBuilder();
     brass.add({ geometry: cyl(w / 2, w / 2 * 0.86, h, 20) });
-    brass.add({ geometry: torus(w / 2 * 0.98, 0.04), position: v(0, h / 2, 0) });
-    // 两道侧箍：光下多两条暗线，圆柱不再是一根光溜溜的柱子
-    brass.add({ geometry: torus(w / 2 * 0.96, 0.026), position: v(0, h * 0.18, 0) });
-    brass.add({ geometry: torus(w / 2 * 0.93, 0.026), position: v(0, -h * 0.2, 0) });
-    return { brass: brass.build(), enamel: null, ink: null };
+    // 口沿：外翻厚唇，俯视时最先看到的就是这一圈，读成“一个能往里装东西的口”
+    brass.add({ geometry: torus(w / 2 * 0.99, 0.05), position: v(0, h / 2, 0) });
+    // 桶口内芯：深色圆盘沉在唇沿下面，这样顶面不是一块实心黄铜，而是一个“口”
+    ink.add({ geometry: cyl(w / 2 * 0.80, w / 2 * 0.80, h * 0.10, 18), position: v(0, h / 2 - h * 0.06, 0) });
+    // 两道侧箍：位置一上一下错开，桶身读成有箍的容器，不再是光溜溜一根柱
+    brass.add({ geometry: torus(w / 2 * 0.96, 0.032), position: v(0, h * 0.20, 0) });
+    brass.add({ geometry: torus(w / 2 * 0.93, 0.032), position: v(0, -h * 0.22, 0) });
+    // 底裙：底边一圈略外扩，接地处有厚度，不会看着像插进地里
+    brass.add({ geometry: cyl(w / 2 * 0.90, w / 2 * 0.90, h * 0.06, 20), position: v(0, -h / 2 + h * 0.03, 0) });
+    return { brass: brass.build(), enamel: null, ink: ink.build() };
 }
-
 function buildRock(w: number, h: number, d: number): SuckMeshes {
     const b = new GeometryBuilder();
     // 主块：七棱柱，稍微歪一点，避免正对镜头时读成一个圆桶
