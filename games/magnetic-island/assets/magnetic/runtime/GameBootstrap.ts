@@ -610,15 +610,15 @@ export class GameBootstrap extends Component {
         const camera = scene.getChildByName('Main Camera')?.getComponent(Camera);
         if (camera) {
             camera.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-            camera.clearColor = Color.fromHEX(new Color(), '#9fd0f5');
+            camera.clearColor = Color.fromHEX(new Color(), '#d9edfa');
             camera.visibility = Layers.Enum.DEFAULT;
         }
         const light = scene.getChildByName('Main Light')?.getComponent(DirectionalLight);
         if (light) {
             // 主光：暖阳从右前上方照入。比原来更暖更亮一点，让黄铜出高光带
             light.node.setRotationFromEuler(-52, 28, 0);
-            light.color = Color.fromHEX(new Color(), '#ffe7bd');
-            light.illuminance = 88000;
+            light.color = Color.fromHEX(new Color(), '#fff3dd');
+            light.illuminance = 52000;
             light.shadowEnabled = true;
             light.shadowPcf = 2; // Shadows.PCFType.SOFT
             light.shadowDistance = 18; // 收紧阴影范围，影子更清晰
@@ -635,14 +635,14 @@ export class GameBootstrap extends Component {
         }
         if (fill) {
             fill.node.setRotationFromEuler(-26, -142, 0);
-            fill.color = Color.fromHEX(new Color(), '#8fc4ff');
-            fill.illuminance = 17000;
+            fill.color = Color.fromHEX(new Color(), '#bcdcff');
+            fill.illuminance = 14000;
             fill.shadowEnabled = false;
         }
         const ambient = scene.globals.ambient;
-        ambient.skyColor = new Vec4(0.62, 0.78, 1.0, 1);
-        ambient.groundAlbedo = new Vec4(0.52, 0.44, 0.32, 1);
-        ambient.skyIllum = 24000;
+        ambient.skyColor = new Vec4(0.74, 0.87, 1.0, 1);
+        ambient.groundAlbedo = new Vec4(0.66, 0.60, 0.47, 1);
+        ambient.skyIllum = 26000;
         // 天空球：运行时渐变贴图自发光，负缩放翻面
         const sky = new Node('天空');
         sky.layer = Layers.Enum.DEFAULT;
@@ -668,18 +668,18 @@ export class GameBootstrap extends Component {
         const layers: Array<[Array<[number, number, number, number]>, [number, number, number, number], number]> = [
             [
                 [[-1.1, -6.6, -1.1, 2.0], [1.8, -6.7, 0.35, 1.85], [3.9, -6.6, -1.45, 1.5], [-3.7, -6.5, 0.55, 1.6], [0.35, -6.8, -2.85, 1.65], [2.7, -6.9, -3.2, 1.35]],
-                [0.700, 0.768, 0.878, 1],
-                0.11,
+                [0.612, 0.690, 0.812, 1],
+                0.44,
             ],
             [
                 [[-0.35, -5.9, -0.2, 1.6], [1.7, -6.0, 0.9, 1.4], [-2.2, -5.9, 1.1, 1.48], [0.9, -6.1, -1.8, 1.45], [-1.6, -6.2, -2.2, 1.28], [3.5, -6.0, -0.55, 1.12], [-3.5, -6.1, -0.9, 1.2]],
-                [0.838, 0.895, 0.962, 1],
-                0.115,
+                [0.760, 0.820, 0.906, 1],
+                0.48,
             ],
             [
                 [[-0.2, -5.25, 0.1, 1.32], [2.1, -5.4, 1.2, 1.05], [-2.25, -5.45, 0.85, 1.0], [1.0, -5.65, -1.65, 1.08], [-1.35, -5.7, -2.0, 0.96]],
-                [0.952, 0.972, 1.0, 1],
-                0.12,
+                [0.880, 0.912, 0.965, 1],
+                0.52,
             ],
         ];
         for (const [puffs, color, flat] of layers) {
@@ -690,7 +690,7 @@ export class GameBootstrap extends Component {
                 n.setParent(host);
                 n.setPosition(x, y, z);
                 n.setScale(r, r * flat, r);
-                attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 16 })), mat, false);
+                attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 10 })), mat, false);
             }
         }
     }
@@ -703,7 +703,12 @@ export class GameBootstrap extends Component {
         island.layer = Layers.Enum.DEFAULT;
         island.setParent(this.node);
         this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
-        this.addMeshNode(island, '岩石底', buildRockBase(), lib.stone());
+        // 岩层一层一个节点、一层一个明度：层状结构靠明度差读出来，这是低多边形风的关键
+        buildRockBase().forEach((mesh, i) => {
+            const shade = 0.96 - i * 0.075;
+            const mat = lib.flat([0.867 * shade, 0.757 * shade, 0.569 * shade, 1]);
+            this.addMeshNode(island, `岩层${i}`, mesh, mat);
+        });
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => mode === 'legacy'
             ? Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS

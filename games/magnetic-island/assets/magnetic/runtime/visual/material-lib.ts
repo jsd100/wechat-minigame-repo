@@ -3,9 +3,9 @@ import { AssetManager, EffectAsset, ImageAsset, Material, Texture2D, TextureCube
 import type { IMaterialInfo } from "cc";
 
 export const ENAMEL = {
-    cream: [0.95, 0.89, 0.70, 1] as [number, number, number, number],
-    teal: [0.12, 0.66, 0.60, 1] as [number, number, number, number],
-    coral: [0.91, 0.38, 0.30, 1] as [number, number, number, number],
+    cream: [0.961, 0.937, 0.863, 1] as [number, number, number, number],
+    teal: [0.376, 0.741, 0.722, 1] as [number, number, number, number],
+    coral: [0.898, 0.443, 0.376, 1] as [number, number, number, number],
     ink: [0.16, 0.19, 0.24, 1] as [number, number, number, number],
 };
 
@@ -166,21 +166,20 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             // 试过铺 512 的金箔贴图：齿轮只有 0.1 米，贴图缩到几个像素就只剩噪点，
             // 整座岛读成生锈铁皮。小件必须靠纯色 + 高光，贴图只能给大面积用。
             const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.28);
+            m.setProperty('roughness', 0.36);
             m.setProperty('metallic', 0.0); // 环境反射不生效，金属度必须为 0
             m.setProperty('specularIntensity', 1.2);
-            m.setProperty('mainColor', new Vec4(1.0, 0.74, 0.36, 1));
+            m.setProperty('mainColor', new Vec4(0.937, 0.769, 0.447, 1));
             m.setProperty('emissive', new Vec4(0.26, 0.16, 0.05, 1));
             m.setProperty('emissiveScale', new Vec3(0.13, 0.13, 0.13));
             return m;
         }),
         brassDim: (t = 2) => memo(`brass-dim:${t}`, () => {
-            const m = makeMaterial(standard, brass ? { USE_ALBEDO_MAP: true } : {});
-            m.setProperty('roughness', 0.6);
-            m.setProperty('metallic', 0.1);
-            m.setProperty('specularIntensity', 0.5);
-            m.setProperty('mainColor', new Vec4(0.60, 0.47, 0.30, 1));
-            if (brass) { m.setProperty('mainTexture', brass); setTiling(m, t); }
+            const m = makeMaterial(standard, {});
+            m.setProperty('roughness', 0.62);
+            m.setProperty('metallic', 0);
+            m.setProperty('specularIntensity', 0.4);
+            m.setProperty('mainColor', new Vec4(0.706, 0.573, 0.369, 1));
             return m;
         }),
         enamel: (color) => {
@@ -193,28 +192,27 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             return m;
         },
         grass: () => memo('grass', () => {
-            const m = makeMaterial(standard, grass ? { USE_ALBEDO_MAP: true } : {});
-            m.setProperty('roughness', 0.95);
+            // 低多边形路线：草地就是一块纯色。贴图在 400px 的岛面上只剩噪点，
+            // 而且会盖掉几何本身的明暗，反而更脏
+            const m = makeMaterial(standard, {});
+            m.setProperty('roughness', 0.92);
             m.setProperty('metallic', 0);
-            if (grass) { m.setProperty('mainTexture', grass); setTiling(m, 1); } // 只铺一次：贴图不是无缝的，平铺多次会在草地上留下方格接缝
-            else m.setProperty('mainColor', new Vec4(0.46, 0.74, 0.30, 1));
+            m.setProperty('mainColor', new Vec4(0.474, 0.706, 0.302, 1));
             return m;
         }),
         rock: () => memo('rock', () => {
-            const m = makeMaterial(standard, rock ? { USE_ALBEDO_MAP: true } : {});
-            m.setProperty('roughness', 0.85);
+            const m = makeMaterial(standard, {});
+            m.setProperty('roughness', 0.82);
             m.setProperty('metallic', 0);
-            if (rock) { m.setProperty('mainTexture', rock); setTiling(m, 3); }
-            else m.setProperty('mainColor', new Vec4(0.55, 0.40, 0.30, 1));
+            m.setProperty('mainColor', new Vec4(0.741, 0.596, 0.404, 1));
             return m;
         }),
         stone: () => memo('stone', () => {
-            // 岛底不再是纯色塑料：铺手绘砂岩，再乘一层暖调
-            const m = makeMaterial(standard, rock ? { USE_ALBEDO_MAP: true } : {});
-            m.setProperty('roughness', 0.78);
+            // 岩层比岩石更亮一档，层与层之间靠明度差读出来，不靠贴图
+            const m = makeMaterial(standard, {});
+            m.setProperty('roughness', 0.8);
             m.setProperty('metallic', 0);
-            if (rock) { m.setProperty('mainTexture', rock); setTiling(m, 1.5); m.setProperty('mainColor', new Vec4(1.0, 0.94, 0.84, 1)); }
-            else m.setProperty('mainColor', new Vec4(0.78, 0.68, 0.53, 1));
+            m.setProperty('mainColor', new Vec4(0.867, 0.757, 0.569, 1));
             return m;
         }),
         tuft: () => memo('tuft', () => {

@@ -20,20 +20,23 @@ export function buildIslandTop(): Mesh {
  * 现在改成四层浅米灰岩板、整体只有一米多厚：从 30° 俯视只能看到一圈干净的厚度，
  * 浮岛像一块有分量的石台，而不是一张纸片，也不会再出现土疙瘩。
  */
-export function buildRockBase(): Mesh {
-    const b = new GeometryBuilder();
+export function buildRockBase(): Mesh[] {
     const R = ISLAND_RADIUS;
     const layers: Array<[number, number, number, number]> = [
-        [0.99, 0.955, 0.26, -0.13],
-        [0.945, 0.895, 0.30, -0.42],
-        [0.885, 0.79, 0.34, -0.74],
-        [0.78, 0.62, 0.36, -1.09],
-        [0.60, 0.34, 0.34, -1.40],
+        [0.995, 0.950, 0.22, -0.11],
+        [0.945, 0.900, 0.28, -0.38],
+        [0.885, 0.800, 0.32, -0.70],
+        [0.780, 0.625, 0.34, -1.04],
+        [0.590, 0.330, 0.32, -1.36],
     ];
-    for (const [top, bottom, h, y] of layers) {
-        b.add({ geometry: cyl(R * top, R * bottom, h, 48), position: v(0, y, 0) });
-    }
-    return b.build();
+    // 每层单独成 mesh：调用方按层给不同明度，层与层的交界才读得出来。
+    // 各层半径刻意错开 0.008~0.03，边缘形成一圈圈台阶，不是一根光滑的锥
+    return layers.map(([top, bottom, h, y], i) => {
+        const b = new GeometryBuilder();
+        const jitter = 1 + (i % 2 === 0 ? 0.006 : -0.004);
+        b.add({ geometry: cyl(R * top * jitter, R * bottom, h, 40), position: v(0, y, 0) });
+        return b.build();
+    });
 }
 
 /** 草顶边缘的圆角：一圈草色圆环包住草顶与岩石的交界，避免生硬的直角切面。 */
