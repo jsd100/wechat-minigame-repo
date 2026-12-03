@@ -339,6 +339,12 @@ export class HudController extends Component {
     /** 磁极切换按钮只在使用排斥机制的关卡出现。 */
     setModeVisible(visible: boolean): void { if (this.modeButton) this.modeButton.active = visible; }
 
+    /** 磁极机关：只留目标、进度、提示与重开，去掉撤销与磁极切换。 */
+    setFlowMode(): void {
+        if (this.undoButton) this.undoButton.active = false;
+        if (this.modeButton) this.modeButton.active = false;
+    }
+
     showResult(title: string, body: string, showNext: boolean): void {
         if (!this.resultRoot) return;
         if (this.resultTitle) this.resultTitle.string = title;

@@ -9,6 +9,10 @@ import type { AssemblyState } from '../core/assembly';
 import { validateLevel } from '../core/level-schema';
 import type { LevelData, PartDef, PartKind } from '../core/level-types';
 import { LEVELS } from '../levels';
+import { FLOW_LEVELS } from '../levels/flow-levels';
+import type { FlowLevelDef } from '../core/flow-types';
+import { FlowScene } from './flow/FlowScene';
+import { Sfx } from './Sfx';
 import { CameraRig } from './CameraRig';
 import { ConnectionView } from './ConnectionView';
 import { InputRouter } from './InputRouter';
@@ -169,12 +173,16 @@ export class GameBootstrap extends Component {
     private magnet: MagnetController | null = null;
     private preview: InstallPreview | null = null;
     private sequence: ActivationSequence | null = null;
+    private flow: FlowScene | null = null;
+    private sfx: Sfx | null = null;
     private ready = false;
 
     async start(): Promise<void> {
         const effect = this.standardEffect ?? EffectAsset.get('builtin-standard');
         if (!effect) throw new Error('GameBootstrap 无法取得 builtin-standard effect（检查 main.scene 的 standardEffect 引用）');
         this.standardEffect = effect;
+        const flowLevel = FLOW_LEVELS[this.levelIndex];
+        if (flowLevel) { await this.startFlow(flowLevel, effect); return; }
         this.controller = this.node.addComponent(LevelController);
         this.magnet = this.node.addComponent(MagnetController);
         this.preview = this.node.addComponent(InstallPreview);
@@ -209,10 +217,63 @@ export class GameBootstrap extends Component {
         };
     }
 
+    // ---------- 磁极机关：新玩法分支 ----------
+
+    /** 磁极机关关卡：不建旧零件与接口，只建天空、岛与塔，再交给 FlowScene 编排。 */
+    private async startFlow(level: FlowLevelDef, effect: EffectAsset): Promise<void> {
+        this.hud = HudController.create(this.node.scene, {
+            onTapConnection: () => {},
+            onUndo: () => {},
+            onReset: () => this.restartFlow(),
+            onToggleMode: () => {},
+            onNextLevel: () => this.restartFlow(),
+        });
+        this.hud.setFlowMode();
+        this.setupCamera();
+        this.lib = await loadMaterials(effect);
+        this.buildEnvironment();
+        this.buildIsland();
+        this.ready = true;
+        if (!this.sfx) this.sfx = Sfx.load(this.node);
+        this.mountFlowScene(level);
+        (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
+            bootstrap: this,
+            camera: this.camera,
+            flow: () => this.flow,
+            state: () => this.flow?.debugState() ?? null,
+            turn: (ringId: string, tier: number) => this.flow?.debugTurn(ringId, tier),
+            setLevel: (index: number) => { this.levelIndex = index; this.restartFlow(); },
+        };
+    }
+
+    private mountFlowScene(level: FlowLevelDef): void {
+        if (!this.lib || !this.camera) return;
+        this.hud?.setGoal(level.brief);
+        this.hud?.hideResult();
+        if (!this.flow) this.flow = this.node.addComponent(FlowScene);
+        const scene = this.flow;
+        scene.begin(
+            level, this.lib, this.camera, this.node,
+            (progress, hint) => { this.hud?.setProgress(progress); this.hud?.setHint(hint); },
+            () => {
+                this.hud?.setProgress('●●●');
+                this.hud?.setHint('');
+                this.hud?.showResult('通路打通', '运输车已经到对岸', false);
+            },
+            this.sfx ?? undefined,
+        );
+    }
+
+    private restartFlow(): void {
+        const level = FLOW_LEVELS[this.levelIndex];
+        if (!level) return;
+        this.flow?.dispose();
+        this.mountFlowScene(level);
+    }
+
     update(dt: number): void {
         if (!this.ready) return;
-        if (this.introTime > 0) {
-            // 失控演出：风叶忽快忽慢、时而倒转；结束后恢复匀速
+        if (this.introTime > 0) {            // 失控演出：风叶忽快忽慢、时而倒转；结束后恢复匀速
             this.introTime -= dt;
             const t = this.introTime;
             this.rotorAngle += dt * (Math.sin(t * 9) > 0 ? 95 : -55);
