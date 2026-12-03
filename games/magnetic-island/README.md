@@ -10,7 +10,8 @@
 - `settings/`：Creator 工程设置。
 - `tools/`：本游戏的构建、类型检查、身份检查和素材维护脚本。
 - `tests/`：纯逻辑测试及最小测试声明。
-- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、引擎模块裁剪）；`build/` 为产物（不入库）。
+- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、引擎模块裁剪）；`build.wechatgame.release.json`：正式包 3.5 MB，能直接跑；`build.wechatgame.engine-plugin.json`：引擎插件包 2.2 MB，需后台插件授权。`build/` 为产物（不入库）。
+- **包体三档**：debug 6.1 MB（开发用，不看体积）→ release 3.5 MB（无插件权限时的提审包）→ 引擎插件 2.2 MB（有权限时的最优解）。资源 Bundle 分包 `tools/subpackage-wechat.cjs` 已写但不启用：Cocos 手工改 bundle 路径后 `loadBundle` 在微信里不认，正路是引擎插件。
 - `settings/v2/packages/engine.json`：引擎模块白名单，只保留渲染/UI/Tween 相关模块；新增依赖物理、动画、粒子等功能时必须同步开启，否则构建产物缺模块。
 - 原型不引入 Cocos 物理模块；所有运动由 Tween 或自写轻量位移实现；结构判定为离散规则。
 
@@ -58,6 +59,7 @@ npm run dev:cocos:magnetic
 | 失败分支 | 第 2 关未装入直接启动 → 提示“未通过：未形成导通路径”，回到编辑态，结构保留 |
 | 磁极 | 切换排斥模式后点选零件进入 repelled；空处滑动相机吸附到 45° |
 | 试玩包 | `build:magnetic:playtest` 主包 2.56 MB（≤ 4 MB），模拟器 Console 0 error，通关流程与调试包一致 |
+| 引擎插件包 | `COCOS_BUILD_CONFIG=build.wechatgame.engine-plugin.json npm run build:magnetic` → 总包 **2.2 MB**（引擎走微信官方插件 wx0446ba2621dda60a，cc.js 仅 3.5 KB）。**前提：小程序后台「设置 → 第三方设置 → 插件管理」已添加该插件并通过**，否则卡在 Cocos 启动 logo |
 
 修复记录：builtin-standard effect 未被工程引用导致构建裁掉（场景 `standardEffect` 引用修复）；`pauseSystemEvents` 误用导致按钮永久失灵；连接标记被抬起零件遮挡（命中优先级改为标记优先）；通关后“下一关”被 busy 暂停。
 
