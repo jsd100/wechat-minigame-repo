@@ -66,7 +66,7 @@ export class CameraRig extends Component {
         const projectedHalfW = Math.max(this.halfW, this.halfD);
         // 允许横向溢出 12%：竖屏太窄，按“刚好不出框”算岛永远只占中间一条，
         // 略微裁掉岛缘换来岛面在屏幕上大一圈，可玩区域反而更好点
-        const dHorizontal = (projectedHalfW * 1.12 + 0.12) / Math.tan(hFov / 2);
+        const dHorizontal = (projectedHalfW * 1.05 + 0.10) / Math.tan(hFov / 2);
         // 竖向需求：纵深按 sin(pitch) 压缩、高度按 cos(pitch) 投影，不能用 halfH 直接除，
         // 否则竖塔会把相机推得过远
         const dVertical = (this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + this.halfH * Math.cos(PITCH_DEG * DEG2RAD) + 0.5) / Math.tan(vFov / 2);
