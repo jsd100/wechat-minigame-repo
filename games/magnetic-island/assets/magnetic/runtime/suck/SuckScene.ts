@@ -147,6 +147,12 @@ export class SuckScene extends Component {
             this.sky = new SkyIsland(root, level.skyIsland.pos, level.skyIsland.radius, lib);
         }
         this.core = new MagnetCore(parent, lib, level.spawn);
+        // 固定岩柱当障碍：第 3 关的“绕路”从视觉变成真的走不过去
+        this.core.setBlockers(
+            level.items
+                .filter((i) => i.fixed && i.kind === 'rock')
+                .map((i) => ({ x: i.pos[0], z: i.pos[2], r: Math.max(i.size[0], i.size[2]) * 0.5 + 0.28 })),
+        );
         this.core.setFieldRadius(effRadius(1, 0));
         this.calibrate();
 
@@ -261,7 +267,7 @@ export class SuckScene extends Component {
 
         // 一件（平台）就朝决定的方向倒；多件按 ±40° 扇开，避免全堆在一点
         for (let i = 0; i < falling.length; i += 1) {
-            const spread = falling.length === 1 ? 0 : ((i / (falling.length - 1)) - 0.5) * 1.9;
+            const spread = falling.length === 1 ? 0 : ((i / (falling.length - 1)) - 0.5) * 2.2;
             const c = Math.cos(spread);
             const sn = Math.sin(spread);
             falling[i].tumble(dx * c - dz * sn, dx * sn + dz * c);

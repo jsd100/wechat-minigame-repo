@@ -129,18 +129,23 @@ export class SuckItemView {
         const from = n.position.clone();
         const yaw = n.eulerAngles.y;
         const rnd = Math.random;
-        const dist = 1.15 + rnd() * 0.9;                 // 1.15 ~ 2.05
+        // 远近比原来拉得更开（0.85~2.6）、方向再抖 ±21°：
+        // 只抖角度不改距离时，几块会落在同一段圆弧上，看起来还是“全倒向一个点”
+        const dist = 0.85 + rnd() * 1.75;
+        const ang = Math.atan2(dz, dx) + (rnd() - 0.5) * 0.75;
+        const vx = Math.cos(ang);
+        const vz = Math.sin(ang);
         const spinZ = 62 + rnd() * 64;                   // 62 ~ 126°
         const spinX = (rnd() - 0.5) * 44;                // 翻滚轴带偏，像被撞歪
         const spinY = (rnd() - 0.5) * 68;
         const arc = 0.35 + rnd() * 0.5;                  // 抛物线顶点抬升
-        const fall = new Vec3(from.x + dx * dist, 0.28, from.z + dz * dist);
+        const fall = new Vec3(from.x + vx * dist, 0.28, from.z + vz * dist);
         const peak = new Vec3(
-            (from.x + fall.x) / 2 + (rnd() - 0.5) * 0.3,
+            (from.x + fall.x) / 2 + (rnd() - 0.5) * 0.45,
             Math.max(from.y, 0.8) + arc,
-            (from.z + fall.z) / 2 + (rnd() - 0.5) * 0.3,
+            (from.z + fall.z) / 2 + (rnd() - 0.5) * 0.45,
         );
-        const bounce = new Vec3(fall.x + dx * 0.14, fall.y + 0.12, fall.z + dz * 0.14);
+        const bounce = new Vec3(fall.x + vx * 0.14, fall.y + 0.12, fall.z + vz * 0.14);
         tween(n)
             // 失重：先往上抽一点
             .to(0.11, { position: new Vec3(from.x, from.y + 0.14, from.z) })

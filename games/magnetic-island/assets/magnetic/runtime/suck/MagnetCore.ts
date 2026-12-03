@@ -69,11 +69,36 @@ export class MagnetCore {
         return n;
     }
 
+    /** 岛上的圆形障碍（固定岩柱）：磁核推不过去，只能贴着边绕。 */
+    private readonly blockers: { x: number; z: number; r: number }[] = [];
+
+    setBlockers(list: { x: number; z: number; r: number }[]): void {
+        this.blockers.length = 0;
+        for (const b of list) this.blockers.push(b);
+    }
+
     setTarget(x: number, z: number): void {
         const r = 3.2;
         const d = Math.hypot(x, z);
         const k = d > r ? r / d : 1;
-        this.target.set(x * k, CORE_Y, z * k);
+        let tx = x * k;
+        let tz = z * k;
+        // 落点在岩柱内部就顶到边缘：手指划过柱体时磁核贴边走，而不是穿过去
+        for (const b of this.blockers) {
+            const bx = tx - b.x;
+            const bz = tz - b.z;
+            const bd = Math.hypot(bx, bz);
+            if (bd < b.r) {
+                if (bd < 1e-4) {
+                    tx = b.x + b.r;
+                    tz = b.z;
+                } else {
+                    tx = b.x + (bx / bd) * b.r;
+                    tz = b.z + (bz / bd) * b.r;
+                }
+            }
+        }
+        this.target.set(tx, CORE_Y, tz);
     }
 
     get x(): number { return this.pos.x; }
