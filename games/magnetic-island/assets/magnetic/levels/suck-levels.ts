@@ -287,4 +287,131 @@ export const suck4: SuckLevelDef = {
     sinkRatio: 0.82,
 };
 
-export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2, suck3, suck4];
+// ---------- 岛 E · 落岛（第 5 关，连锁） ----------
+
+const SLAB_X = 1.35;
+const SLAB_Z = 0.10;
+const SKY_CENTER: [number, number, number] = [0, 1.75, 0];
+const SKY_RADIUS = 1.15;
+const SKY_PILLAR_IDS = ['sky-p0', 'sky-p1', 'sky-p2'];
+const SLAB_ID = 'slab-5';
+
+/** 三根支柱从主岛面顶到浮岛底（浮岛底在 y≈1.45）。 */
+const skyPillars: SuckItemDef[] = SKY_PILLAR_IDS.map((id, i) => {
+    // 从正西起排：留西边那根 → 浮岛往东倒 → 砸中偏东的石板；留东北/东南那根 → 往西南倒 → 砸西边的塔
+    const a = Math.PI + (i / 3) * Math.PI * 2;
+    return {
+        // 用 tower 而不是 beam：beam 的几何是横着的格构梁，做成支柱会变成躺在地上的小方块
+        id, kind: 'tower' as const, mass: 14,
+        pos: [Math.cos(a) * SKY_RADIUS, 1.05, Math.sin(a) * SKY_RADIUS] as [number, number, number],
+        size: [0.22, 1.73, 0.22] as [number, number, number],
+        yaw: (a * 180) / Math.PI,
+        group: 'sky',
+    };
+});
+
+/** 浮岛上的钟楼：三段，跟着浮岛一起塌。 */
+const skyBody: SuckItemDef[] = ['sky-b0', 'sky-b1', 'sky-b2'].map((id, i) => ({
+    id, kind: 'tower' as const, mass: 12 + i * 2,
+    pos: [0, 2.55 + i * 0.52, 0] as [number, number, number],
+    size: [0.52, 0.44, 0.52] as [number, number, number],
+    color: (['cream', 'coral', 'teal'] as SuckColor[])[i],
+    group: 'sky',
+}));
+
+/** 石板：压在矿口上。浮岛砸正就碎，砸裂只露一半，砸偏就得自己吸走。 */
+const slabItem: SuckItemDef = {
+    id: SLAB_ID, kind: 'panel', mass: 26,
+    pos: [SLAB_X, 0.30, SLAB_Z], size: [1.4, 0.14, 1.4],
+    color: 'cream', yaw: 0,
+};
+
+const slabPitIds = ['sp-0', 'sp-1', 'sp-2', 'sp-3', 'sp-4', 'sp-5', 'sp-6', 'sp-7'];
+const slabPit: SuckItemDef[] = slabPitIds.map((id, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    const r = i < 3 ? 0.22 : 0.45;
+    return {
+        id, kind: (i < 3 ? 'panel' : 'gear') as SuckItemDef['kind'],
+        mass: i < 3 ? 5 : 3,
+        pos: [SLAB_X + Math.cos(a) * r, 0.12, SLAB_Z + Math.sin(a) * r] as [number, number, number],
+        size: (i < 3 ? [0.34, 0.10, 0.34] : [0.30, 0.12, 0.30]) as [number, number, number],
+        color: (i < 3 ? 'coral' : 'teal') as SuckColor,
+        supportBy: [SLAB_ID],
+    };
+});
+
+/** 西侧塔：浮岛往西倒时会砸到它的腿，触发第二级塌落。 */
+const E_TOWER_X = -1.9;
+const E_TOWER_Z = -0.6;
+const eLegIds = ['e-leg-0', 'e-leg-1', 'e-leg-2', 'e-leg-3'];
+const eLegs: SuckItemDef[] = eLegIds.map((id, i) => {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    return {
+        id, kind: 'beam' as const, mass: 16,
+        pos: [E_TOWER_X + Math.cos(a) * 0.5, 0.55, E_TOWER_Z + Math.sin(a) * 0.5] as [number, number, number],
+        size: [0.72, 0.32, 0.16] as [number, number, number],
+        yaw: (a * 180) / Math.PI + 90,
+        group: 'etower',
+    };
+});
+const eBodyIds = ['e-b0', 'e-b1', 'e-b2'];
+const eBody: SuckItemDef[] = eBodyIds.map((id, i) => ({
+    id, kind: 'tower' as const, mass: 42,
+    pos: [E_TOWER_X, 1.15 + i * 0.62, E_TOWER_Z] as [number, number, number],
+    size: [0.62, 0.58, 0.62] as [number, number, number],
+    color: (['teal', 'cream', 'teal'] as SuckColor[])[i],
+    supportBy: eLegIds, group: 'etower',
+}));
+const eCap: SuckItemDef = {
+    id: 'e-cap', kind: 'tower', mass: 26,
+    pos: [E_TOWER_X, 3.0, E_TOWER_Z], size: [0.52, 0.46, 0.52],
+    color: 'coral', supportBy: eBodyIds, group: 'etower',
+};
+
+const islandEItems: SuckItemDef[] = [
+    ...skyPillars, ...skyBody,
+    slabItem, ...slabPit,
+    ...eLegs, ...eBody, eCap,
+    ...scatter(51, 's', {
+        kind: 'screw', count: 40, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.55, rMax: 2.9,
+        avoid: (x, z) => Math.hypot(x - SLAB_X, z - SLAB_Z) < 1.15 || Math.hypot(x - E_TOWER_X, z - E_TOWER_Z) < 0.95,
+    }),
+    ...scatter(52, 'g', {
+        kind: 'gear', count: 10, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.75, rMax: 2.9,
+        avoid: (x, z) => Math.hypot(x - SLAB_X, z - SLAB_Z) < 1.25,
+    }),
+    ...scatter(53, 'p', { kind: 'panel', count: 6, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.8, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
+    ...scatter(54, 'b', { kind: 'beam', count: 3, mass: 18, size: [1.0, 0.28, 0.18], rMin: 2.0, rMax: 2.95 }),
+    { id: 'base-e', kind: 'base', mass: 60, pos: [2.15, 0.28, 1.6], size: [1.0, 0.48, 1.0] },
+];
+
+export const suck5: SuckLevelDef = {
+    id: 'suck-5',
+    title: '落岛',
+    brief: '拆两根支柱，让上面的岛砸下来',
+    duration: 100,
+    islandRadius: 3.2,
+    items: islandEItems,
+    starRatio: [0.55, 0.7, 0.85],
+    sinkRatio: 0.8,
+    chainRadius: 1.5,
+    // 浮岛往西倒时只砸得到 3 根塔腿，所以阈值设 3：砸断 3 根塔就塌
+    collapseGroup: 'etower',
+    collapseRoots: eLegIds,
+    collapseThreshold: 2,
+    skyIsland: {
+        pos: SKY_CENTER,
+        radius: SKY_RADIUS,
+        pillarIds: SKY_PILLAR_IDS,
+        threshold: 2,
+        bodyIds: ['sky-b0', 'sky-b1', 'sky-b2'],
+    },
+    slab: {
+        id: SLAB_ID,
+        hitRadius: 0.6,
+        grazeRadius: 1.2,
+        pitItems: slabPitIds,
+    },
+};
+
+export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2, suck3, suck4, suck5];

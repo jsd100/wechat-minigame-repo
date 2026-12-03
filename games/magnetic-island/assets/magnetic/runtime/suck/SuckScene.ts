@@ -12,7 +12,7 @@ import { lightHaptic } from '../haptics';
 import type { Sfx } from '../Sfx';
 import { MagnetCore } from './MagnetCore';
 import { SuckItemView } from './SuckItemView';
-import { attachScar } from './SuckKit';
+import { attachScar, SkyIsland } from './SuckKit';
 
 const { ccclass } = _decorator;
 
@@ -66,6 +66,10 @@ export class SuckScene extends Component {
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
+    private sky: SkyIsland | null = null;
+    private skyToppled = false;
+    /** 连锁层数：砸下来的东西最多再引发 3 级塌落，再多就变成看动画了。 */
+    private chainDepth = 0;
     private collapsed = false;
     private sinking = false;
     private sinkK = 0;
@@ -99,6 +103,9 @@ export class SuckScene extends Component {
         this.sfx = sfx ?? null;
         this.island = island ?? null;
         this.collapsed = false;
+        this.sky = null;
+        this.skyToppled = false;
+        this.chainDepth = 0;
         this.sinking = false;
         this.sinkK = 0;
         this.settleT = 0;
@@ -136,6 +143,9 @@ export class SuckScene extends Component {
         }
 
         this.spawnItems(root);
+        if (level.skyIsland) {
+            this.sky = new SkyIsland(root, level.skyIsland.pos, level.skyIsland.radius, lib);
+        }
         this.core = new MagnetCore(parent, lib);
         this.core.setFieldRadius(effRadius(1, 0));
         this.calibrate();
@@ -442,6 +452,7 @@ export class SuckScene extends Component {
             }
         }
 
+        this.checkSkyIsland();
         this.checkCollapse();
         this.stepSink(step);
 
@@ -463,6 +474,92 @@ export class SuckScene extends Component {
             if (this.level.collapseGroup === 'tower' && ratio >= 0.55 && ratio < 0.56) {
                 this.hud?.hint('塔松了，接着吸');
             }
+        }
+    }
+
+    /** 支柱拆到阈值：浮岛倾倒，落地时触发冲击。 */
+    private checkSkyIsland(): void {
+        const def = this.level.skyIsland;
+        if (!def || this.skyToppled) return;
+        const alive = def.pillarIds.filter((id) => {
+            const it = this.items.find((x) => x.def.id === id);
+            return it ? it.alive : false;
+        });
+        const needDead = def.threshold ?? 2;
+        if (def.pillarIds.length - alive.length < needDead) return;
+        this.skyToppled = true;
+
+        // 倒向：还立着的支柱 → 浮岛质心的反方向（与第 4 关同一套算法）
+        let dx = 0;
+        let dz = 0;
+        if (alive.length > 0) {
+            const p = this.items.find((x) => x.def.id === alive[0])?.def.pos;
+            if (p) { dx = def.pos[0] - p[0]; dz = def.pos[2] - p[2]; }
+        }
+        if (Math.hypot(dx, dz) < 1e-3) { dx = 1; dz = 0; }
+        const len = Math.hypot(dx, dz);
+        dx /= len;
+        dz /= len;
+
+        this.slowT = Math.max(this.slowT, 0.35);
+        this.node.getComponent(CameraRig)?.shake(0.05);
+        this.sfx?.play('clank', 1.0);
+        this.hud?.hint('支柱断了——上面的岛砸下来了');
+        this.sky?.topple(dx, dz, 1.0, (lx, lz) => this.impactAt(lx, lz));
+        // 钟楼跟着浮岛一起倒
+        for (const id of def.bodyIds) {
+            const it = this.items.find((x) => x.def.id === id);
+            if (it?.alive) it.tumble(dx, dz);
+        }
+    }
+
+    /**
+     * 落地冲击：石板按落点距离分三档（砸碎 / 砸裂 / 砸偏），
+     * 并砸死半径内的承重件，让它们所属的组在下一帧由 checkCollapse 自然塌落。
+     */
+    private impactAt(x: number, z: number): void {
+        if (this.chainDepth >= 3) return;
+        this.chainDepth += 1;
+        this.slowT = Math.max(this.slowT, 0.25);
+        this.node.getComponent(CameraRig)?.shake(0.045);
+        this.sfx?.play('roll', 1.0);
+
+        const slab = this.level.slab;
+        if (slab) {
+            const it = this.items.find((v) => v.def.id === slab.id);
+            if (it?.alive) {
+                const d = Math.hypot(it.def.pos[0] - x, it.def.pos[2] - z);
+                if (d <= slab.hitRadius) {
+                    // 正中：石板碎、矿全露
+                    this.absorbMass += it.mass;
+                    it.kill();
+                    for (const pid of slab.pitItems) this.exposed.add(pid);
+                    // 浮岛自己也要让开：横在岛上会盖住刚砸出来的矿
+                    this.sky?.shatter();
+                    this.hud?.hint('石板被砸碎了，底下的矿全露出来');
+                } else if (d <= slab.grazeRadius) {
+                    // 擦边：只裂一半，隔一件露一件；石板还得自己吸
+                    slab.pitItems.forEach((pid, i) => { if (i % 2 === 0) this.exposed.add(pid); });
+                    this.hud?.hint('石板砸裂了——先吸走它，剩下的矿才出得来');
+                } else {
+                    this.hud?.hint('没砸到石板，先把它吸走');
+                }
+            }
+        }
+
+        const r = this.level.chainRadius ?? 1.5;
+        let hit = 0;
+        for (const it of this.items) {
+            if (!it.alive) continue;
+            if (!this.level.collapseRoots?.includes(it.def.id)) continue;
+            const d = Math.hypot(it.def.pos[0] - x, it.def.pos[2] - z);
+            if (d > r) continue;
+            this.absorbMass += it.mass;
+            it.kill();
+            hit += 1;
+        }
+        if (hit > 0) {
+            this.hud?.hint('砸断了塔腿——整座塔跟着塌');
         }
     }
 

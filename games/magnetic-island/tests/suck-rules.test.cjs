@@ -6,7 +6,7 @@ const {
     MAGNET_TIERS, canReach, canSuck, comboRadiusBonus, effRadius, isBlocked, liftHeight, rankLabel,
     starsFor, tierForMass, totalSuckableMass,
 } = require(join(root, 'core/suck-rules.js'));
-const { suck1, suck2, suck3, suck4, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
+const { suck1, suck2, suck3, suck4, suck5, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
 
 test('磁力等级：累计质量跨过阈值就升级，满级封顶', () => {
     assert.equal(tierForMass(0).level, 1);
@@ -58,8 +58,8 @@ test('星级：按占比给 0–3 星', () => {
     assert.equal(rankLabel(3), '吸空整岛');
 });
 
-test('关卡数据：四关合法，总质量撑得住本关需要', () => {
-    assert.equal(SUCK_LEVELS.length, 4);
+test('关卡数据：五关合法，总质量撑得住本关需要', () => {
+    assert.equal(SUCK_LEVELS.length, 5);
     for (const lv of SUCK_LEVELS) {
         assert.ok(lv.duration > 0);
         assert.ok(lv.items.length > 20);
@@ -163,8 +163,9 @@ test('每件都够得到：高度在满级抬起范围内，或属于可塌落�
             if (it.fixed) continue;
             const dy = it.pos[1] - CORE;
             if (dy <= liftHeight(top.level) + 1e-6) continue;
-            // 够不到就必须能塌下来：属于塌落组、且有支撑可以拆
-            const collapseOk = !!lv.collapseGroup && it.group === lv.collapseGroup && !!it.supportBy?.length;
+            // 够不到就必须能塌下来：属于塌落组且有支撑，或者挂在浮岛上（浮岛倒了它跟着倒）
+            const inSky = !!lv.skyIsland && lv.skyIsland.bodyIds.includes(it.id);
+            const collapseOk = inSky || (!!lv.collapseGroup && it.group === lv.collapseGroup && !!it.supportBy?.length);
             assert.ok(
                 collapseOk,
                 `${lv.id}/${it.id} 高 ${dy.toFixed(2)} 超过满级抬起 ${liftHeight(top.level).toFixed(2)}，又不在塌落组里，永远吸不到`,
@@ -211,4 +212,55 @@ test('塌落阈值有效：拆到阈值根数一定够触发，且阈值不超�
         const need = lv.collapseThreshold ?? n;
         assert.ok(need >= 1 && need <= n, `${lv.id} 阈值 ${need} 不在 1..${n}`);
     }
+});
+
+test('第五关：浮岛支柱、钟楼、石板与矿的引用完整，且支柱要 4 级才拆得动', () => {
+    const lv = suck5;
+    assert.ok(lv.skyIsland, '第五关要有浮岛');
+    assert.ok(lv.slab, '第五关要有石板');
+    const ids = new Set(lv.items.map((i) => i.id));
+    for (const id of lv.skyIsland.pillarIds) assert.ok(ids.has(id), `支柱 ${id} 不存在`);
+    for (const id of lv.skyIsland.bodyIds) assert.ok(ids.has(id), `钟楼 ${id} 不存在`);
+    for (const id of lv.slab.pitItems) assert.ok(ids.has(id), `矿 ${id} 不存在`);
+    assert.ok(ids.has(lv.slab.id), '石板件不存在');
+
+    const pillar = lv.items.find((i) => i.id === lv.skyIsland.pillarIds[0]);
+    assert.equal(canSuck(pillar, 3), false, '3 级不该拆得动支柱');
+    assert.equal(canSuck(pillar, 4), true, '4 级要能拆');
+
+    // 石板兜底：砸偏了也要吸得走，不能卡死；4 级吸不动，所以“砸”是 4 级唯一路径
+    const slab = lv.items.find((i) => i.id === lv.slab.id);
+    assert.equal(canSuck(slab, 4), false, '4 级不该吸得动石板，否则没人会去拆支柱');
+    assert.equal(canSuck(slab, 5), true, '砸偏了 5 级要能吸走（兜底）');
+});
+
+test('第五关：留西柱倒东砸正、留东北柱倒西南砸偏', () => {
+    const lv = suck5;
+    const slab = lv.items.find((i) => i.id === lv.slab.id);
+    const dist = lv.skyIsland.radius * 0.9;
+    const d = (x, z) => Math.hypot(x - slab.pos[0], z - slab.pos[2]);
+    // 留西边那根（a=π）→ 倒向正东
+    const east = d(dist, 0);
+    assert.ok(east <= lv.slab.hitRadius, `留西柱应砸正，实际 ${east.toFixed(2)}`);
+    // 留东北那根（a=π+4π/3）→ 倒向西南：砸偏，且要能砸到西侧的塔
+    const a3 = Math.PI + (4 * Math.PI) / 3;
+    const dirX = -Math.cos(a3);
+    const dirZ = -Math.sin(a3);
+    const southWest = d(dirX * dist, dirZ * dist);
+    assert.ok(southWest > lv.slab.grazeRadius, `留东北柱应砸偏，实际 ${southWest.toFixed(2)}`);
+});
+
+test('第五关：浮岛往西南倒能砸够塔腿（连锁够触发）', () => {
+    const lv = suck5;
+    const dist = lv.skyIsland.radius * 0.9;
+    const a3 = Math.PI + (4 * Math.PI) / 3;
+    const lx = lv.skyIsland.pos[0] - Math.cos(a3) * dist;
+    const lz = lv.skyIsland.pos[2] - Math.sin(a3) * dist;
+    const r = lv.chainRadius ?? 1.5;
+    const hit = lv.collapseRoots.filter((id) => {
+        const it = lv.items.find((i) => i.id === id);
+        return Math.hypot(it.pos[0] - lx, it.pos[2] - lz) <= r;
+    });
+    const need = lv.collapseThreshold ?? lv.collapseRoots.length;
+    assert.ok(hit.length >= need, `只砸到 ${hit.length} 根塔腿，但塌落需要 ${need} 根`);
 });

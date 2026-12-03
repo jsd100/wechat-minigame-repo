@@ -1,6 +1,6 @@
 // 可吸物件的几何：螺丝、齿轮、搪瓷板、格构梁、塔段、基座、岩石。
 // 同种类同尺寸共用一个 Mesh（缓存），让 200 多个物件能被引擎合批，而不是各建一份。
-import { Layers, Material, Mesh, Node } from 'cc';
+import { Layers, Material, Mesh, Node, Vec3, tween, utils } from 'cc';
 import type { SuckItemDef, SuckKind } from '../../core/suck-types';
 import type { MaterialLibrary } from '../visual/material-lib';
 import { ENAMEL } from '../visual/material-lib';
@@ -147,4 +147,79 @@ export function attachScar(parent: Node, x: number, z: number, radius: number, l
     n.setScale(radius, 1, radius);
     attachMesh(n, scarMesh, lib.flat([0.34, 0.40, 0.27, 1]), false);
     return n;
+}
+
+/** 主岛上方的浮岛：支柱拆到阈值就整座倾倒、砸到主岛。 */
+export class SkyIsland {
+    readonly node: Node;
+    readonly radius: number;
+    private readonly home: Vec3;
+    private toppled = false;
+    landed = false;
+
+    constructor(parent: Node, center: [number, number, number], radius: number, lib: MaterialLibrary) {
+        this.radius = radius;
+        this.home = new Vec3(center[0], center[1], center[2]);
+        const n = new Node('浮岛');
+        n.layer = Layers.Enum.DEFAULT;
+        n.setParent(parent);
+        n.setPosition(this.home);
+
+        const top = new Node('顶面');
+        top.layer = Layers.Enum.DEFAULT;
+        top.setParent(n);
+        attachMesh(top, utils.createMesh(cyl(radius * 0.98, radius, 0.18, 24)), lib.grass(), true);
+        top.setPosition(0, 0.09, 0);
+
+        const rock = new Node('岩底');
+        rock.layer = Layers.Enum.DEFAULT;
+        rock.setParent(n);
+        // 岩底不能太长：太长会把下面的支柱上半段整个遮住，看起来像浮岛悬空
+        attachMesh(rock, utils.createMesh(cyl(radius * 0.96, radius * 0.42, 0.45, 20)), lib.stone(), true);
+        rock.setPosition(0, -0.22, 0);
+
+        const rim = new Node('边圈');
+        rim.layer = Layers.Enum.DEFAULT;
+        rim.setParent(n);
+        attachMesh(rim, utils.createMesh(torus(radius * 0.99, 0.035)), lib.brass(1), true);
+        rim.setPosition(0, 0.02, 0);
+
+        this.node = n;
+    }
+
+    /**
+     * 倾倒：先悬停 0.35 秒（失重），再加速砸向 dir 方向。
+     * 落点距离 = 半径 × 0.9：太近看不出“倒”，太远会砸到岛外。
+     */
+    topple(dx: number, dz: number, duration: number, onLand: (x: number, z: number) => void): void {
+        if (this.toppled) return;
+        this.toppled = true;
+        const dist = this.radius * 0.9;
+        const land = new Vec3(this.home.x + dx * dist, 0.40, this.home.z + dz * dist);
+        const n = this.node;
+        const yaw = n.eulerAngles.y;
+        tween(n)
+            .to(0.35, { position: new Vec3(this.home.x, this.home.y + 0.12, this.home.z) })
+            // 58° 才是“翻倒”：26° 只斜一点点，整块浮岛还是平铺在草地上，像块绿饼盖住战场
+            .to(duration, { position: land, eulerAngles: new Vec3(0, yaw, 58) }, { easing: 'quadIn' })
+            .call(() => {
+                this.landed = true;
+                onLand(land.x, land.z);
+            })
+            .start();
+    }
+
+    /** 正中砸碎：浮岛自己缩进地底，把盖住的矿和战场让出来。 */
+    shatter(duration = 0.5): void {
+        if (!this.node || !this.node.isValid) return;
+        const from = this.node.position.clone();
+        tween(this.node)
+            .to(duration, { scale: new Vec3(0.12, 0.04, 0.12), position: new Vec3(from.x, from.y - 0.55, from.z) }, { easing: 'quadIn' })
+            .call(() => {
+                if (this.node && this.node.isValid) this.node.active = false;
+            })
+            .start();
+    }
+
+    dispose(): void { this.node.destroy(); }
 }

@@ -24,6 +24,31 @@ export interface SuckItemDef {
     fixed?: boolean;
 }
 
+/** 主岛上方的浮岛：支柱拆到阈值就整座倾倒。 */
+export interface SkyIslandDef {
+    /** 浮岛中心（世界坐标）。 */
+    pos: [number, number, number];
+    /** 浮岛半径。 */
+    radius: number;
+    /** 支柱 id：这些件死到 threshold 根，浮岛就倒。 */
+    pillarIds: string[];
+    /** 死几根就倒，默认 2。 */
+    threshold?: number;
+    /** 跟着一起倒的件（钟楼）。 */
+    bodyIds: string[];
+}
+
+/** 浮岛砸下来的目标石板：落点距离决定砸碎 / 砸裂 / 砸偏。 */
+export interface SlabDef {
+    id: string;
+    /** 正中半径：石板碎、矿全露。 */
+    hitRadius: number;
+    /** 擦边半径：石板裂、只露一半矿。 */
+    grazeRadius: number;
+    /** 石板下的矿：正中全放，擦边放一半。 */
+    pitItems: string[];
+}
+
 /** 一关。 */
 export interface SuckLevelDef {
     id: string;
@@ -49,4 +74,10 @@ export interface SuckLevelDef {
     sinkRatio: number;
     /** 整岛自转角速度（弧度/秒），0 为不转。 */
     spin?: number;
+    /** 塌落冲击半径：砸下来的东西在这个半径内的承重件会被砸碎。默认 1.5。 */
+    chainRadius?: number;
+    /** 主岛上方的浮岛。 */
+    skyIsland?: SkyIslandDef;
+    /** 浮岛砸下来的目标石板。 */
+    slab?: SlabDef;
 }
