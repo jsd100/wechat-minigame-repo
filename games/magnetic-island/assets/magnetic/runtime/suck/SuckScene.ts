@@ -3,8 +3,9 @@
 import { _decorator, Camera, Component, EventTouch, input, Input, Layers, Node, Vec3, tween } from 'cc';
 import type { SuckLevelDef } from '../../core/suck-types';
 import {
-    MAGNET_TIERS, canSuck, effRadius, isBlocked, starsFor, tierForMass, totalSuckableMass,
+    MAGNET_TIERS, canReach, canSuck, effRadius, isBlocked, starsFor, tierForMass, totalSuckableMass,
 } from '../../core/suck-rules';
+import { CameraRig } from '../CameraRig';
 import type { MaterialLibrary } from '../visual/material-lib';
 import { GRASS_TOP_Y } from '../visual/island-kit';
 import { lightHaptic } from '../haptics';
@@ -14,6 +15,9 @@ import { SuckItemView } from './SuckItemView';
 import { attachScar } from './SuckKit';
 
 const { ccclass } = _decorator;
+
+/** 磁核中心的离地高度，与 MagnetCore 保持一致。 */
+const CORE_Y = 0.52;
 
 export interface SuckHud {
     goal(text: string): void;
@@ -44,6 +48,8 @@ export class SuckScene extends Component {
     private hudT = 0;
     private waitedTierHint = '';
     private lastPulse = 0;
+    /** 塌落慢镜剩余时间：结构砸下来的 0.35 秒里世界变慢，让大场面被看清。 */
+    private slowT = 0;
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
@@ -145,15 +151,26 @@ export class SuckScene extends Component {
     private checkCollapse(): void {
         if (this.collapsed || !this.level.collapseGroup) return;
         const g = this.level.collapseGroup;
-        let hasRoot = false;
-        for (const it of this.items) {
-            if (it.def.group !== g || it.def.supportBy) continue;
-            hasRoot = true;
-            if (it.alive) return; // 还有腿撑着，不倒
+        const roots = this.level.collapseRoots;
+        if (roots?.length) {
+            // 明确指定承重件：它们全被吸走才倒（锁扣→腿可以是两层依赖）
+            for (const id of roots) {
+                const root = this.items.find((x) => x.def.id === id);
+                if (!root || root.alive) return;
+            }
+        } else {
+            let hasRoot = false;
+            for (const it of this.items) {
+                if (it.def.group !== g || it.def.supportBy) continue;
+                hasRoot = true;
+                if (it.alive) return; // 还有腿撑着，不倒
+            }
+            if (!hasRoot) return;
         }
-        if (!hasRoot) return;
 
         this.collapsed = true;
+        this.slowT = 0.35;
+        this.node.getComponent(CameraRig)?.shake(0.045);
         const falling: SuckItemView[] = [];
         let cx = 0;
         let cz = 0;
@@ -274,7 +291,8 @@ export class SuckScene extends Component {
 
     update(dt: number): void {
         if (!this.running || !this.core) return;
-        const step = Math.min(0.05, dt);
+        if (this.slowT > 0) this.slowT -= dt;
+        const step = Math.min(0.05, dt) * (this.slowT > 0 ? 0.35 : 1);
         this.timeLeft = Math.max(0, this.timeLeft - step);
 
         this.core.setFieldRadius(effRadius(this.level_, this.combo));
@@ -303,6 +321,11 @@ export class SuckScene extends Component {
                 const dist = Math.hypot(p.x - cx, p.z - cz);
                 if (dist > radius) continue;
                 if (!canSuck(it.def, this.level_)) {
+                    this.bounce(it);
+                    continue;
+                }
+                // 高处的件够不到：塔身、塔顶只能靠塌下来才吸得动
+                if (!canReach(this.level_, it.pos.y, CORE_Y)) {
                     this.bounce(it);
                     continue;
                 }

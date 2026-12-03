@@ -3,7 +3,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const root = process.env.MAGNETIC_TEST_DIR;
 const {
-    MAGNET_TIERS, canSuck, comboRadiusBonus, effRadius, isBlocked, rankLabel,
+    MAGNET_TIERS, canReach, canSuck, comboRadiusBonus, effRadius, isBlocked, liftHeight, rankLabel,
     starsFor, tierForMass, totalSuckableMass,
 } = require(join(root, 'core/suck-rules.js'));
 const { suck1, suck2, suck3, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
@@ -85,14 +85,33 @@ test('第三关：岩柱固定不可吸，且不计入可吸总质量', () => {
     assert.ok(totalSuckableMass(suck3) > totalSuckableMass(suck2) * 0.8);
 });
 
-test('第二关：塔腿是支撑，腿没拆完塔身不可吸', () => {
+test('第二关：塔腿压着塔身，腿没拆完塔身不可吸', () => {
     const legs = suck2.items.filter((i) => i.group === 'tower' && i.kind === 'beam');
-    const bodies = suck2.items.filter((i) => i.supportBy?.length);
+    const bodies = suck2.items.filter((i) => i.kind === 'tower');
     assert.equal(legs.length, 4);
     assert.ok(bodies.length >= 3);
-    const remaining = new Set(suck2.items.filter((i) => i.supportBy?.length).map((i) => i.id));
-    for (const l of legs) remaining.add(l.id);
+
+    const remaining = new Set(suck2.items.map((i) => i.id));
     assert.equal(isBlocked(bodies[0], remaining), true);
     for (const l of legs) remaining.delete(l.id);
     assert.equal(isBlocked(bodies[0], remaining), false);
+    // 承重件固定为四条腿，不靠“组内没有 supportBy”推断
+    assert.deepEqual(suck2.collapseRoots, legs.map((l) => l.id));
+});
+
+test('高度门槛：塔顶吸不到，塌落高度吸得到', () => {
+    // 单调递增，六级封顶
+    for (let i = 2; i <= 6; i += 1) assert.ok(liftHeight(i) > liftHeight(i - 1));
+    assert.equal(liftHeight(1), 0.58);
+
+    const CORE = 0.52;
+    const legs = suck2.items.find((i) => i.kind === 'beam' && i.group === 'tower');
+    const cap = suck2.items.find((i) => i.id === 'cap-0');
+    assert.ok(legs && cap);
+    // 塔腿贴着地面：初始磁力就够得到
+    assert.equal(canReach(1, legs.pos[1], CORE), true);
+    // 塔顶：满级也够不到，必须先塌下来
+    assert.equal(canReach(6, cap.pos[1], CORE), false);
+    // 塌落后落到 y=0.30：任何等级都吸得到
+    assert.equal(canReach(1, 0.30, CORE), true);
 });

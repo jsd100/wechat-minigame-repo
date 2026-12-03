@@ -40,6 +40,17 @@ export function canSuck(item: SuckItemDef, level: number): boolean {
     return item.mass <= tier.massCap + 1e-6;
 }
 
+/** 磁力能抬起的高度（相对磁核）。塔身、塔顶超出这个上限，唯一解是让它塌下来。 */
+export function liftHeight(level: number): number {
+    const lv = Math.min(MAGNET_TIERS.length, Math.max(1, level));
+    return 0.58 + (lv - 1) * 0.34;
+}
+
+/** 当前磁力能不能在这个高度上抓住物件。 */
+export function canReach(level: number, itemY: number, coreY: number): boolean {
+    return itemY - coreY <= liftHeight(level) + 1e-6;
+}
+
 /** 连击对半径的加成：每满 4 层 +8%，上限 +48%。 */
 export function comboRadiusBonus(combo: number): number {
     if (combo < 4) return 0;

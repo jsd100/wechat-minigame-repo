@@ -102,7 +102,6 @@ export const suck1: SuckLevelDef = {
 const TOWER_X = 0;
 const TOWER_Z = -0.4;
 const LEG_IDS = ['leg-0', 'leg-1', 'leg-2', 'leg-3'];
-
 const legItems: SuckItemDef[] = LEG_IDS.map((id, i) => {
     const a = (i / 4) * Math.PI * 2 + 0.6;
     return {
@@ -146,12 +145,13 @@ const islandBBase: SuckItemDef[] = [
 export const suck2: SuckLevelDef = {
     id: 'suck-2',
     title: '先把腿拆了',
-    brief: '塔腿是支撑，拆掉它整座塔都会倒',
+    brief: '塔身太高吸不到：拆掉塔腿，让它塌下来',
     duration: 90,
     islandRadius: 3.2,
     items: islandBBase,
     starRatio: [0.6, 0.72, 0.85],
     collapseGroup: 'tower',
+    collapseRoots: LEG_IDS,
     sinkRatio: 0.8,
 };
 

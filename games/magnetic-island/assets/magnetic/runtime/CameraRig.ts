@@ -28,6 +28,9 @@ export class CameraRig extends Component {
     private distance = 12;
     private yaw = 0;
     private locked = false;
+    private shakeAmp = 0;
+    private shakeT = 0;
+    private readonly SHAKE_LIFE = 0.25;
     private snapProxy: { yaw: number } | null = null;
 
     bind(cameraNode: Node, camera: Camera | null): void {
@@ -74,6 +77,19 @@ export class CameraRig extends Component {
             this.distance += (target - this.distance) * Math.min(1, dt * 6);
             this.apply();
         }
+        if (this.shakeT > 0) {
+            this.shakeT -= dt;
+            const k = Math.max(0, this.shakeT / this.SHAKE_LIFE);
+            const a = this.shakeAmp * k * k;
+            this.apply((Math.random() * 2 - 1) * a, (Math.random() * 2 - 1) * a);
+            if (this.shakeT <= 0) { this.shakeAmp = 0; this.apply(); }
+        }
+    }
+
+    /** 震屏：幅度为世界单位，0.25 秒内二次衰减。 */
+    shake(amp: number): void {
+        this.shakeAmp = Math.max(this.shakeAmp, amp);
+        this.shakeT = this.SHAKE_LIFE;
     }
 
     lock(): void { this.locked = true; }
@@ -123,14 +139,14 @@ export class CameraRig extends Component {
             .start();
     }
 
-    private apply(): void {
+    private apply(ox = 0, oy = 0): void {
         if (!this.cameraNode) return;
         const yawRad = this.yaw * DEG2RAD;
         const pitchRad = PITCH_DEG * DEG2RAD;
         const horizontal = this.distance * Math.cos(pitchRad);
         this.cameraNode.setPosition(
-            this.target.x + horizontal * Math.sin(yawRad),
-            this.target.y + this.distance * Math.sin(pitchRad),
+            this.target.x + horizontal * Math.sin(yawRad) + ox,
+            this.target.y + this.distance * Math.sin(pitchRad) + oy,
             this.target.z + horizontal * Math.cos(yawRad),
         );
         this.cameraNode.lookAt(this.target);

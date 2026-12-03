@@ -37,6 +37,8 @@ export interface SuckLevelDef {
     starRatio: [number, number, number];
     /** 该组失去支撑时整体倾倒（塔）。 */
     collapseGroup?: string;
+    /** 明确的承重件：这些全被吸走才触发倾倒。不填则取该组里没有 supportBy 的成员。 */
+    collapseRoots?: string[];
     /** 累计吸到该比例，岛开始下沉。 */
     sinkRatio: number;
     /** 整岛自转角速度（弧度/秒），0 为不转。 */
