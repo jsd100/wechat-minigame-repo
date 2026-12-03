@@ -38,7 +38,7 @@ type IGeometry = primitives.IGeometry;
 import { CYAN, ENAMEL, loadMaterials, makeMaterial, makeSkyTexture } from './visual/material-lib';
 import type { MaterialLibrary } from './visual/material-lib';
 import { ISLAND_RADIUS, TOWER_HEIGHT, enamelPanel, gear, latticeBeam, latticeTower, rotor, v } from './visual/model-kit';
-import { GRASS_TOP_Y, buildGrassEdge, buildIslandTop, buildRimRivets, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
+import { GRASS_TOP_Y, buildGrassEdge, buildIslandTop, buildRockBase, buildTufts, machinePile } from './visual/island-kit';
 import type { PileEnamel } from './visual/island-kit';
 import { GoalProp } from './visual/goal-prop';
 
@@ -713,13 +713,12 @@ export class GameBootstrap extends Component {
         const offBridge = (x: number, z: number): boolean => mode === 'legacy'
             ? Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS
             : Math.hypot(x, z) < 2.35; // 吞噬玩法：中间是玩法区，草只留在岛缘外圈，不然会把小件埋掉
-        this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.grass(), false);
-        this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 40 : 28, offBridge), lib.tuft(), false);
+        this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.flat([0.318, 0.494, 0.196, 1]), false);
+        this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 10 : 8, offBridge), lib.tuft(), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
         this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
-        this.addMeshNode(island, '岛缘铆钉', buildRimRivets(), lib.brass(1), false);
         if (mode === 'suck') { this.islandRoot = island; return island; } // 吞噬玩法的塔由关卡数据提供，不能是一整块
         // 塔基底座（三块大搪瓷箱）+ 风机塔：静态装饰，合并成少量 Mesh
         const brass = new GeometryBuilder();
