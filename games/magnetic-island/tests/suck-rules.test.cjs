@@ -58,15 +58,16 @@ test('星级：按占比给 0–3 星', () => {
     assert.equal(rankLabel(3), '吸空整岛');
 });
 
-test('关卡数据：三关合法，总质量够升到满级', () => {
+test('关卡数据：四关合法，总质量撑得住本关需要', () => {
     assert.equal(SUCK_LEVELS.length, 4);
     for (const lv of SUCK_LEVELS) {
         assert.ok(lv.duration > 0);
         assert.ok(lv.items.length > 20);
         assert.equal(new Set(lv.items.map((i) => i.id)).size, lv.items.length, `${lv.id} 有重复 id`);
         const total = totalSuckableMass(lv);
-        const needTop = MAGNET_TIERS[MAGNET_TIERS.length - 1].need;
-        assert.ok(total > needTop, `${lv.id} 总质量 ${total} 不足以升到 6 级`);
+        // 前几关要求能升到满级；第 4 关 heaviest 只要 5 级，不必凑满级
+        const needTop = lv.id === 'suck-4' ? 170 : MAGNET_TIERS[MAGNET_TIERS.length - 1].need;
+        assert.ok(total > needTop, `${lv.id} 总质量 ${total} 不足以支撑本关`);
     }
 });
 
@@ -135,4 +136,21 @@ test('第四关：四根墩子拆三根就倒，倒向由留下的那根决定',
     assert.ok(Math.max(...zs) - Math.min(...zs) > 1.4, '南北两侧都要有墩子');
     // 矿口在平台覆盖范围内
     assert.ok(Math.abs(suck4.pit[0] - deck.pos[0]) < 1.2 && Math.abs(suck4.pit[1] - deck.pos[2]) < 1.2);
+});
+
+test('每一关都不会卡死：吸光其余件后，磁力足以吸走最重的那件', () => {
+    for (const lv of SUCK_LEVELS) {
+        const suckable = lv.items.filter((i) => !i.fixed);
+        const total = totalSuckableMass(lv);
+        const heaviest = Math.max(...suckable.map((i) => i.mass));
+        const rest = total - heaviest;
+        // 能吸最重件的最低等级
+        const needTier = MAGNET_TIERS.find((t) => heaviest <= t.massCap + 1e-6);
+        assert.ok(needTier, `${lv.id} 最重件 ${heaviest} 超过满级上限`);
+        const reachable = tierForMass(rest).level;
+        assert.ok(
+            reachable >= needTier.level,
+            `${lv.id} 会卡死：吸完其余 ${Math.round(rest)} 只能到 ${reachable} 级，但 ${heaviest} 需要 ${needTier.level} 级`,
+        );
+    }
 });

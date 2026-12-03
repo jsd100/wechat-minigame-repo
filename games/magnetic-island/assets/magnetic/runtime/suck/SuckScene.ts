@@ -56,6 +56,8 @@ export class SuckScene extends Component {
     private lastRootDead: { x: number; z: number } | null = null;
     /** 拆掉第一根柱子后改一次提示，避免一上来就讲“留哪根”却没说清在拆什么。 */
     private rootHinted = false;
+    /** “磁力不够”提示的节流时间：抖一下没反馈，玩家会以为点不动。 */
+    private lastHeavyHint = 0;
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
@@ -109,6 +111,7 @@ export class SuckScene extends Component {
         this.exposed.clear();
         this.lastRootDead = null;
         this.rootHinted = false;
+        this.lastHeavyHint = 0;
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
         // 可吸物挂在岛体下：岛下沉时物件跟着掉，磁核留在原地把零件往上拽
@@ -459,6 +462,10 @@ export class SuckScene extends Component {
             .to(0.06, { position: base })
             .start();
         this.sfx?.play('snap', 0.3);
+        if (now - this.lastHeavyHint > 2500) {
+            this.lastHeavyHint = now;
+            this.hud?.hint('这件太重，先吸小的把磁力升上去');
+        }
     }
 
     private spawnScar(it: SuckItemView): void {

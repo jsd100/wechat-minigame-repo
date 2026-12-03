@@ -268,7 +268,7 @@ const islandDItems: SuckItemDef[] = [
     ...scatter(42, 'g', { kind: 'gear', count: 10, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.75, rMax: 2.9, avoid: (x, z) => Math.hypot(x - DECK_X, z - DECK_Z) < 1.55 }),
     ...scatter(43, 'p', { kind: 'panel', count: 6, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.7, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
     ...scatter(44, 'b', { kind: 'beam', count: 3, mass: 18, size: [1.0, 0.28, 0.18], rMin: 2.0, rMax: 2.95 }),
-    { id: 'base-d', kind: 'base', mass: 108, pos: [-2.1, G + 0.29, 1.5], size: [1.0, 0.48, 1.0] },
+    { id: 'base-d', kind: 'base', mass: 60, pos: [-2.1, G + 0.29, 1.5], size: [1.0, 0.48, 1.0] },
 ];
 
 export const suck4: SuckLevelDef = {
