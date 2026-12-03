@@ -10,7 +10,10 @@ import { validateLevel } from '../core/level-schema';
 import type { LevelData, PartDef, PartKind } from '../core/level-types';
 import { LEVELS } from '../levels';
 import { FLOW_LEVELS } from '../levels/flow-levels';
+import { SUCK_LEVELS } from '../levels/suck-levels';
+import { SuckScene } from './suck/SuckScene';
 import type { FlowLevelDef } from '../core/flow-types';
+import type { SuckLevelDef } from '../core/suck-types';
 import { FlowScene } from './flow/FlowScene';
 import { Sfx } from './Sfx';
 import { CameraRig } from './CameraRig';
@@ -174,6 +177,7 @@ export class GameBootstrap extends Component {
     private preview: InstallPreview | null = null;
     private sequence: ActivationSequence | null = null;
     private flow: FlowScene | null = null;
+    private suck: SuckScene | null = null;
     private sfx: Sfx | null = null;
     private ready = false;
 
@@ -181,6 +185,8 @@ export class GameBootstrap extends Component {
         const effect = this.standardEffect ?? EffectAsset.get('builtin-standard');
         if (!effect) throw new Error('GameBootstrap 无法取得 builtin-standard effect（检查 main.scene 的 standardEffect 引用）');
         this.standardEffect = effect;
+        const suckLevel = SUCK_LEVELS[this.levelIndex];
+        if (suckLevel) { await this.startSuck(suckLevel, effect); return; }
         const flowLevel = FLOW_LEVELS[this.levelIndex];
         if (flowLevel) { await this.startFlow(flowLevel, effect); return; }
         this.controller = this.node.addComponent(LevelController);
@@ -215,6 +221,56 @@ export class GameBootstrap extends Component {
             },
             lastTouch: () => this.router?.debugLast ?? null,
         };
+    }
+
+    // ---------- 磁力吞噬：新玩法分支 ----------
+
+    /** 磁力吞噬关卡：只建天空、岛与磁核，岛上的可吸物由 SuckScene 铺。 */
+    private async startSuck(level: SuckLevelDef, effect: EffectAsset): Promise<void> {
+        this.hud = HudController.create(this.node.scene, {
+            onTapConnection: () => {},
+            onUndo: () => {},
+            onReset: () => this.restartSuck(),
+            onToggleMode: () => {},
+            onNextLevel: () => this.restartSuck(),
+        });
+        this.hud.setFlowMode();
+        this.setupCamera('suck');
+        this.lib = await loadMaterials(effect);
+        this.buildEnvironment();
+        this.buildIsland('suck');
+        this.ready = true;
+        if (!this.sfx) this.sfx = Sfx.load(this.node);
+        this.mountSuckScene(level);
+        (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
+            bootstrap: this,
+            camera: this.camera,
+            suck: () => this.suck,
+            state: () => this.suck?.debugState() ?? null,
+            move: (x: number, z: number) => this.suck?.debugMove(x, z),
+            vacuum: () => this.suck?.debugVacuum() ?? 0,
+            restart: () => this.restartSuck(),
+            setLevel: (index: number) => { this.levelIndex = index; this.restartSuck(); },
+        };
+    }
+
+    private mountSuckScene(level: SuckLevelDef): void {
+        if (!this.lib || !this.camera) return;
+        if (!this.suck) this.suck = this.node.addComponent(SuckScene);
+        this.suck.begin(level, this.lib, this.camera, this.node, {
+            goal: (t) => this.hud?.setGoal(t),
+            progress: (t) => this.hud?.setProgress(t),
+            hint: (t) => this.hud?.setHint(t),
+            result: (title, body) => this.hud?.showResult(title, body, false),
+        }, this.sfx ?? undefined);
+    }
+
+    private restartSuck(): void {
+        const level = SUCK_LEVELS[this.levelIndex];
+        if (!level) return;
+        this.hud?.hideResult();
+        this.suck?.dispose();
+        this.mountSuckScene(level);
     }
 
     // ---------- 磁极机关：新玩法分支 ----------
@@ -460,7 +516,7 @@ export class GameBootstrap extends Component {
 
     // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------
 
-    private buildIsland(): void {
+    private buildIsland(mode: 'legacy' | 'suck' = 'legacy'): void {
         const lib = this.lib as MaterialLibrary;
         const island = new Node('浮岛');
         island.layer = Layers.Enum.DEFAULT;
@@ -468,14 +524,17 @@ export class GameBootstrap extends Component {
         this.addMeshNode(island, '草顶', buildIslandTop(), lib.grass()).node.setPosition(0, 0, 0);
         this.addMeshNode(island, '岩石底', buildRockBase(), lib.stone());
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
-        const offBridge = (x: number, z: number): boolean => Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS;
+        const offBridge = (x: number, z: number): boolean => mode === 'legacy'
+            ? Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS
+            : Math.hypot(x, z) < 2.85; // 吞噬玩法：中间是玩法区，草只留在岛缘，不然会把小件埋掉
         this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.grass(), false);
-        this.addMeshNode(island, '草丛', buildTufts(28, offBridge), lib.tuft(), false);
+        this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 26 : 28, offBridge), lib.tuft(), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
         this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
         this.addMeshNode(island, '岛缘铆钉', buildRimRivets(), lib.brass(1), false);
+        if (mode === 'suck') return; // 吞噬玩法的塔由关卡数据提供，不能是一整块
         // 塔基底座（三块大搪瓷箱）+ 风机塔：静态装饰，合并成少量 Mesh
         const brass = new GeometryBuilder();
         const pile: PileEnamel = { cream: new GeometryBuilder(), teal: new GeometryBuilder(), coral: new GeometryBuilder() };
@@ -613,7 +672,7 @@ export class GameBootstrap extends Component {
 
     // ---------- 相机与输入 ----------
 
-    private setupCamera(): void {
+    private setupCamera(mode: 'legacy' | 'suck' = 'legacy'): void {
         const cameraNode = this.node.scene.getChildByName('Main Camera');
         if (!cameraNode) throw new Error('场景缺少 Main Camera 节点');
         const camera = cameraNode.getComponent(Camera);
@@ -622,7 +681,12 @@ export class GameBootstrap extends Component {
         rig.bind(cameraNode, camera);
         // 构图按设计稿：岛体落在画面下 1/3，塔身占据中上部，上方留白给天空
         // 取景：叶轮顶端落在顶部文字下方，岛底落在提示文字上方，断桥一行不被按钮遮挡
-        rig.focus(new Vec3(0, 3.25, 0.5), ISLAND_RADIUS + 0.15, ISLAND_RADIUS + 0.6, 3.3);
+        if (mode === 'suck') {
+            // 吞噬玩法没有高塔要装：焦点压在岛面上，岛占满画面中段
+            rig.focus(new Vec3(0, 0.45, 0), ISLAND_RADIUS + 0.25, ISLAND_RADIUS + 0.05, 1.0);
+        } else {
+            rig.focus(new Vec3(0, 3.25, 0.5), ISLAND_RADIUS + 0.15, ISLAND_RADIUS + 0.6, 3.3);
+        }
         this.rig = rig;
     }
 

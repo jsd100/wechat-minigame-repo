@@ -1,0 +1,331 @@
+// 磁力吞噬：关卡编排。建物件、跑磁核、判定吸附、计时与结算。
+// 判定全部走 core/suck-rules，这一层只管“看得见的手感”。
+import { _decorator, Camera, Component, EventTouch, input, Input, Layers, Node, Vec3, primitives, tween } from 'cc';
+import type { SuckLevelDef } from '../../core/suck-types';
+import {
+    MAGNET_TIERS, canSuck, effRadius, isBlocked, starsFor, tierForMass, totalSuckableMass,
+} from '../../core/suck-rules';
+import type { MaterialLibrary } from '../visual/material-lib';
+import { GRASS_TOP_Y } from '../visual/island-kit';
+import { GeometryBuilder } from '../visual/geo-builder';
+import { attachMesh, v } from '../visual/model-kit';
+import { lightHaptic } from '../haptics';
+import type { Sfx } from '../Sfx';
+import { MagnetCore } from './MagnetCore';
+import { SuckItemView } from './SuckItemView';
+import { attachScar } from './SuckKit';
+
+const { ccclass } = _decorator;
+
+export interface SuckHud {
+    goal(text: string): void;
+    progress(text: string): void;
+    hint(text: string): void;
+    result(title: string, body: string): void;
+}
+
+@ccclass('SuckScene')
+export class SuckScene extends Component {
+    private level!: SuckLevelDef;
+    private lib!: MaterialLibrary;
+    private camera: Camera | null = null;
+    private root: Node | null = null;
+    private core: MagnetCore | null = null;
+    private items: SuckItemView[] = [];
+    private hud: SuckHud | null = null;
+    private sfx: Sfx | null = null;
+
+    private totalMass = 1;
+    private absorbMass = 0;
+    private combo = 0;
+    private comboT = 0;
+    private timeLeft = 0;
+    private level_ = 1;
+    private running = false;
+    private cleared = false;
+    private hudT = 0;
+    private waitedTierHint = '';
+    private lastPulse = 0;
+
+    // 屏幕位移 → 世界位移的 2x2 基（相机固定，标定一次）
+    private exs = new Vec3(1, 0, 0);
+    private ezs = new Vec3(0, 0, 1);
+    private det = 1;
+    private dragging = false;
+    private startScreen = new Vec3();
+    private startCore = new Vec3();
+
+    begin(
+        level: SuckLevelDef,
+        lib: MaterialLibrary,
+        camera: Camera,
+        parent: Node,
+        hud: SuckHud,
+        sfx?: Sfx,
+    ): void {
+        this.level = level;
+        this.lib = lib;
+        this.camera = camera;
+        this.hud = hud;
+        this.sfx = sfx ?? null;
+        this.items = [];
+        this.absorbMass = 0;
+        this.combo = 0;
+        this.comboT = 0;
+        this.timeLeft = level.duration;
+        this.level_ = 1;
+        this.cleared = false;
+        this.hudT = 0;
+        this.lastPulse = 0;
+        this.totalMass = Math.max(1, totalSuckableMass(level));
+
+        const root = new Node('磁力吞噬');
+        root.layer = Layers.Enum.DEFAULT;
+        root.setParent(parent);
+        this.root = root;
+
+        this.buildIslandDressing(root);
+        this.spawnItems(root);
+        this.core = new MagnetCore(root, lib);
+        this.core.setFieldRadius(effRadius(1, 0));
+        this.calibrate();
+
+        hud.goal(level.brief);
+        hud.progress('磁力 1 · 0%');
+        hud.hint('拖动磁核，吸走金属');
+        this.running = true;
+        input.on(Input.EventType.TOUCH_START, this.onTouchStart, this);
+        input.on(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
+        input.on(Input.EventType.TOUCH_END, this.onTouchEnd, this);
+        input.on(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+    }
+
+    dispose(): void {
+        this.running = false;
+        input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);
+        input.off(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
+        input.off(Input.EventType.TOUCH_END, this.onTouchEnd, this);
+        input.off(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+        for (const it of this.items) it.dispose();
+        this.items = [];
+        this.root?.destroy();
+        this.root = null;
+        this.core = null;
+    }
+
+    // ---------- 场景 ----------
+
+    /** 岛上不属于任何可吸物的固定装饰：塔的混凝土基座、几块不可吸的岩。 */
+    private buildIslandDressing(parent: Node): void {
+        const lib = this.lib;
+        const b = new GeometryBuilder();
+        b.add({ geometry: primitivesTorus(this.level.islandRadius * 0.985, 0.055), position: v(0, GRASS_TOP_Y - 0.01, 0) });
+        attachMesh(parent, b.build(), lib.brass(6), false);
+    }
+
+    private spawnItems(parent: Node): void {
+        for (const def of this.level.items) {
+            const view = new SuckItemView(parent, def, this.lib);
+            this.items.push(view);
+        }
+    }
+
+    /** 用相机把两个世界基向量投到屏幕，得到“屏幕位移 → 世界位移”的逆矩阵。 */
+    private calibrate(): void {
+        const cam = this.camera;
+        if (!cam) return;
+        const o = new Vec3();
+        const px = new Vec3();
+        const pz = new Vec3();
+        cam.worldToScreen(new Vec3(0, GRASS_TOP_Y, 0), o);
+        cam.worldToScreen(new Vec3(1, GRASS_TOP_Y, 0), px);
+        cam.worldToScreen(new Vec3(0, GRASS_TOP_Y, 1), pz);
+        this.exs.set(px.x - o.x, px.y - o.y, 0);
+        this.ezs.set(pz.x - o.x, pz.y - o.y, 0);
+        this.det = this.exs.x * this.ezs.y - this.ezs.x * this.exs.y;
+        if (Math.abs(this.det) < 1e-4) this.det = 1;
+    }
+
+    // ---------- 输入 ----------
+
+    private onTouchStart(e: EventTouch): void {
+        if (!this.running || !this.core) return;
+        const loc = e.getLocation();
+        this.dragging = true;
+        this.startScreen.set(loc.x, loc.y, 0);
+        this.startCore.set(this.core.x, 0, this.core.z);
+        // 首次按下就朝手指方向走一小步，避免“点了没反应”
+        this.aimAt(loc.x - this.startScreen.x, loc.y - this.startScreen.y);
+    }
+
+    private onTouchMove(e: EventTouch): void {
+        if (!this.running || !this.dragging) return;
+        const loc = e.getLocation();
+        this.aimAt(loc.x - this.startScreen.x, loc.y - this.startScreen.y);
+    }
+
+    private onTouchEnd(): void {
+        this.dragging = false;
+    }
+
+    /** 屏幕位移 (sx,sy) 分解到世界基底上。 */
+    private aimAt(sx: number, sy: number): void {
+        if (!this.core) return;
+        const a = (sx * this.ezs.y - this.ezs.x * sy) / this.det;
+        const b = (this.exs.x * sy - sx * this.exs.y) / this.det;
+        // 拖动增益：手指走 1 像素，磁核走 1.35 像素对应的世界距离，手感更跟
+        const gain = 1.35;
+        this.core.setTarget(this.startCore.x + a * gain, this.startCore.z + b * gain);
+    }
+
+    // ---------- 每帧 ----------
+
+    update(dt: number): void {
+        if (!this.running || !this.core) return;
+        const step = Math.min(0.05, dt);
+        this.timeLeft = Math.max(0, this.timeLeft - step);
+
+        this.core.setFieldRadius(effRadius(this.level_, this.combo));
+        this.core.update(step);
+
+        if (this.comboT > 0) {
+            this.comboT -= step;
+            if (this.comboT <= 0) this.combo = 0;
+        }
+
+        const remaining = new Set<string>();
+        for (const it of this.items) if (it.alive) remaining.add(it.def.id);
+
+        const cx = this.core.x;
+        const cz = this.core.z;
+        const radius = effRadius(this.level_, this.combo);
+        let gained = 0;
+
+        for (const it of this.items) {
+            if (!it.alive) continue;
+            if (it.def.fixed) continue;
+            if (it.state === 'idle') {
+                if (isBlocked(it.def, remaining)) continue;
+                const p = it.pos;
+                const dist = Math.hypot(p.x - cx, p.z - cz);
+                if (dist > radius) continue;
+                if (!canSuck(it.def, this.level_)) {
+                    this.bounce(it);
+                    continue;
+                }
+                if (it.mass >= 4) it.beginStruggle(); else it.beginPull(radius, cx, cz);
+            }
+            if (it.update(step, cx, cz, radius)) {
+                gained += it.mass;
+                this.combo += 1;
+                this.comboT = 2.0;
+                this.spawnScar(it);
+                this.sfx?.play(it.mass >= 4 ? 'clank' : 'tick', it.mass >= 4 ? 0.55 : 0.4);
+            }
+        }
+
+        if (gained > 0) {
+            this.absorbMass += gained;
+            lightHaptic();
+            const next = tierForMass(this.absorbMass);
+            if (next.level > this.level_) {
+                this.level_ = next.level;
+                this.core.pulse(0.22);
+                this.sfx?.play('whoosh', 0.7);
+                this.hud?.hint(tierHint(next.level));
+            }
+        }
+
+        // 结算
+        const ratio = this.absorbMass / this.totalMass;
+        if (!this.cleared && (this.timeLeft <= 0 || ratio >= 0.999)) {
+            this.finish(ratio);
+            return;
+        }
+
+        this.hudT -= step;
+        if (this.hudT <= 0) {
+            this.hudT = 0.12;
+            const sec = Math.ceil(this.timeLeft);
+            const pct = Math.round(ratio * 100);
+            this.hud?.progress(`磁力 ${this.level_} · ${pct}% · ${String(Math.floor(sec / 60)).padStart(1, '0')}:${String(sec % 60).padStart(2, '0')}`);
+            if (ratio >= 0.55 && ratio < 0.56) this.hud?.hint('塔松了，接着吸');
+        }
+    }
+
+    private bounce(it: SuckItemView): void {
+        const now = performance.now();
+        if (now - this.lastPulse < 90) return;
+        this.lastPulse = now;
+        const n = it.node;
+        const base = new Vec3(n.position.x, n.position.y, n.position.z);
+        tween(n)
+            .to(0.06, { position: new Vec3(base.x + 0.06, base.y, base.z) })
+            .to(0.06, { position: new Vec3(base.x - 0.05, base.y, base.z) })
+            .to(0.06, { position: base })
+            .start();
+        this.sfx?.play('snap', 0.3);
+    }
+
+    private spawnScar(it: SuckItemView): void {
+        if (!this.root) return;
+        const p = it.pos;
+        const r = Math.max(0.1, Math.min(0.4, it.def.size[0] * 0.35));
+        attachScar(this.root, p.x, p.z, r, this.lib);
+    }
+
+    private finish(ratio: number): void {
+        this.cleared = true;
+        this.running = false;
+        const stars = starsFor(ratio, this.level.starRatio);
+        const sec = Math.round(this.level.duration - this.timeLeft);
+        this.sfx?.play('chord', 0.8);
+        this.hud?.progress(`磁力 ${this.level_} · ${Math.round(ratio * 100)}%`);
+        this.hud?.result(
+            stars > 0 ? '岛吸空了' : '时间到了',
+            `吸附 ${Math.round(ratio * 100)}% · 磁力 ${this.level_} 级 · 用时 ${sec} 秒 · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`,
+        );
+    }
+
+    // ---------- 调试 ----------
+
+    debugState() {
+        const ratio = this.absorbMass / this.totalMass;
+        return {
+            level: this.level_,
+            mass: Math.round(this.absorbMass),
+            total: Math.round(this.totalMass),
+            ratio: Math.round(ratio * 1000) / 1000,
+            combo: this.combo,
+            timeLeft: Math.round(this.timeLeft * 10) / 10,
+            alive: this.items.filter((i) => i.alive).length,
+            stars: starsFor(ratio, this.level.starRatio),
+            running: this.running,
+            core: this.core ? [Math.round(this.core.x * 100) / 100, Math.round(this.core.z * 100) / 100] : null,
+        };
+    }
+
+    debugMove(x: number, z: number): void { this.core?.setTarget(x, z); }
+
+    /** 一键吸走所有当前可吸的物件，用于验证结算。 */
+    debugVacuum(): number {
+        let n = 0;
+        for (const it of this.items) {
+            if (!it.alive || it.def.fixed) continue;
+            if (!canSuck(it.def, 6)) continue;
+            it.beginPull(3, this.core?.x ?? 0, this.core?.z ?? 0);
+            n += 1;
+        }
+        return n;
+    }
+}
+
+function tierHint(level: number): string {
+    if (level >= MAGNET_TIERS.length) return '磁力到顶了，什么都吸得动';
+    const names: Record<number, string> = { 2: '能吸齿轮了', 3: '能吸搪瓷板了', 4: '能吸塔段了', 5: '能吸塔身了', 6: '能吸岛基了' };
+    return names[level] ?? `磁力 ${level} 级`;
+}
+
+function primitivesTorus(r: number, t: number) {
+    return primitives.torus(r, t, { radialSegments: 8, tubularSegments: 64 });
+}

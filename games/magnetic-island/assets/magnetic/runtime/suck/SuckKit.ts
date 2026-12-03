@@ -1,0 +1,149 @@
+// 可吸物件的几何：螺丝、齿轮、搪瓷板、格构梁、塔段、基座、岩石。
+// 同种类同尺寸共用一个 Mesh（缓存），让 200 多个物件能被引擎合批，而不是各建一份。
+import { Layers, Material, Mesh, Node } from 'cc';
+import type { SuckItemDef, SuckKind } from '../../core/suck-types';
+import type { MaterialLibrary } from '../visual/material-lib';
+import { ENAMEL } from '../visual/material-lib';
+import { GeometryBuilder } from '../visual/geo-builder';
+import { attachMesh, gear, latticeBeam, v } from '../visual/model-kit';
+import { primitives } from 'cc';
+
+type IGeometry = primitives.IGeometry;
+const box = (w: number, h: number, d: number): IGeometry => primitives.box({ width: w, height: h, length: d });
+const cyl = (rt: number, rb: number, h: number, seg = 14): IGeometry => primitives.cylinder(rt, rb, h, { radialSegments: seg });
+const sph = (r: number, seg = 10): IGeometry => primitives.sphere(r, { segments: seg });
+const torus = (r: number, t: number): IGeometry => primitives.torus(r, t, { radialSegments: 8, tubularSegments: 28 });
+
+export interface SuckMeshes { brass: Mesh | null; enamel: Mesh | null; }
+
+const cache = new Map<string, SuckMeshes>();
+
+function keyOf(item: SuckItemDef): string {
+    return `${item.kind}|${item.size.map((n) => n.toFixed(2)).join(',')}`;
+}
+
+function buildScrew(w: number, h: number, d: number): SuckMeshes {
+    const b = new GeometryBuilder();
+    const r = Math.min(w, d) / 2;
+    b.add({ geometry: cyl(r * 0.62, r * 0.62, h * 0.72, 10), position: v(0, -h * 0.06, 0) });
+    b.add({ geometry: cyl(r, r * 0.92, h * 0.2, 6), position: v(0, h * 0.4, 0) });
+    b.add({ geometry: torus(r * 0.72, r * 0.12), position: v(0, h * 0.2, 0) });
+    return { brass: b.build(), enamel: null };
+}
+
+function buildGear(w: number, h: number): SuckMeshes {
+    const b = new GeometryBuilder();
+    // 躺平：齿轮面朝上，俯视时才是一整块圆，不然只看得见一条边
+    b.begin(v(0, 0, 0), v(-90, 0, 0));
+    gear(b, w * 0.5, 12, Math.max(0.06, h * 0.4));
+    b.end();
+    return { brass: b.build(), enamel: null };
+}
+
+function buildPanel(w: number, h: number, d: number): SuckMeshes {
+    // size 是 [x, 厚度, z]：板躺在地上，釉面朝上
+    const brass = new GeometryBuilder();
+    const enamel = new GeometryBuilder();
+    const t = Math.max(0.05, h);
+    brass.add({ geometry: box(w, t, d) });
+    enamel.add({ geometry: box(w - 0.07, t * 0.55, d - 0.07), position: v(0, t * 0.34, 0) });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        brass.add({ geometry: sph(0.024, 7), position: v(sx * (w / 2 - 0.045), t * 0.62, sz * (d / 2 - 0.045)) });
+    }
+    return { brass: brass.build(), enamel: enamel.build() };
+}
+
+function buildBeam(w: number, h: number, d: number): SuckMeshes {
+    const b = new GeometryBuilder();
+    latticeBeam(b, w, h, d);
+    return { brass: b.build(), enamel: null };
+}
+
+function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
+    const brass = new GeometryBuilder();
+    const enamel = new GeometryBuilder();
+    // 实心搪瓷箱 + 黄铜四角与上下箍：从任何角度都读成一个完整构件
+    enamel.add({ geometry: box(w - 0.06, h - 0.09, d - 0.06) });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        brass.add({ geometry: box(0.055, h, 0.055), position: v(sx * (w / 2 - 0.027), 0, sz * (d / 2 - 0.027)) });
+    }
+    for (const sy of [-1, 1]) {
+        brass.add({ geometry: box(w, 0.05, 0.05), position: v(0, sy * h / 2, d / 2 - 0.025) });
+        brass.add({ geometry: box(w, 0.05, 0.05), position: v(0, sy * h / 2, -d / 2 + 0.025) });
+        brass.add({ geometry: box(0.05, 0.05, d), position: v(w / 2 - 0.025, sy * h / 2, 0) });
+        brass.add({ geometry: box(0.05, 0.05, d), position: v(-w / 2 + 0.025, sy * h / 2, 0) });
+    }
+    return { brass: brass.build(), enamel: enamel.build() };
+}
+
+function buildBase(w: number, h: number, d: number): SuckMeshes {
+    const brass = new GeometryBuilder();
+    brass.add({ geometry: cyl(w / 2, w / 2 * 0.86, h, 20) });
+    brass.add({ geometry: torus(w / 2 * 0.98, 0.04), position: v(0, h / 2, 0) });
+    return { brass: brass.build(), enamel: null };
+}
+
+function buildRock(w: number, h: number, d: number): SuckMeshes {
+    const b = new GeometryBuilder();
+    b.add({ geometry: cyl(w / 2 * 0.72, w / 2, h, 7), position: v(0, h / 2, 0) });
+    b.add({ geometry: sph(w * 0.3, 6), position: v(w * 0.2, h * 0.82, d * 0.05), scale: v(1, 0.6, 1) });
+    b.add({ geometry: sph(w * 0.22, 6), position: v(-w * 0.24, h * 0.6, -d * 0.12), scale: v(1, 0.55, 1) });
+    return { brass: b.build(), enamel: null };
+}
+
+export function meshesFor(item: SuckItemDef): SuckMeshes {
+    const key = keyOf(item);
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const [w, h, d] = item.size;
+    let out: SuckMeshes;
+    switch (item.kind as SuckKind) {
+        case 'screw': out = buildScrew(w, h, d); break;
+        case 'gear': out = buildGear(w, h); break;
+        case 'panel': out = buildPanel(w, h, d); break;
+        case 'beam': out = buildBeam(w, h, d); break;
+        case 'tower': out = buildTowerSeg(w, h, d); break;
+        case 'base': out = buildBase(w, h, d); break;
+        case 'rock': out = buildRock(w, h, d); break;
+        default: out = buildScrew(w, h, d); break;
+    }
+    cache.set(key, out);
+    return out;
+}
+
+export function clearMeshCache(): void { cache.clear(); }
+
+/** 把一件物件的网格挂到节点上。返回需要随状态改色的材质（用于挣扎时闪一下）。 */
+export function attachItemVisual(node: Node, item: SuckItemDef, lib: MaterialLibrary): Material[] {
+    const m = meshesFor(item);
+    const mats: Material[] = [];
+    if (m.brass) {
+        const mat = item.kind === 'rock' ? lib.stone() : lib.brass(item.fixed ? 3 : 1);
+        attachMesh(node, m.brass, mat, !item.fixed);
+        mats.push(mat);
+    }
+    if (m.enamel) {
+        const c = ENAMEL[item.color ?? 'cream'];
+        const mat = lib.enamel(c);
+        attachMesh(node, m.enamel, mat, true);
+        mats.push(mat);
+    }
+    return mats;
+}
+
+/** 物件被吸走后留下的凹坑：一圈浅色凹陷 + 金属屑。共用一个圆盘 mesh，靠缩放区分大小。 */
+let scarMesh: Mesh | null = null;
+export function attachScar(parent: Node, x: number, z: number, radius: number, lib: MaterialLibrary): void {
+    if (!scarMesh) {
+        const b = new GeometryBuilder();
+        b.add({ geometry: cyl(1, 0.92, 0.02, 18) });
+        b.add({ geometry: cyl(0.72, 0.6, 0.03, 14), position: v(0, 0.004, 0) });
+        scarMesh = b.build();
+    }
+    const n = new Node('凹坑');
+    n.layer = Layers.Enum.DEFAULT;
+    n.setParent(parent);
+    n.setPosition(x, 0.19, z);
+    n.setScale(radius, 1, radius);
+    attachMesh(n, scarMesh, lib.flat([0.40, 0.45, 0.33, 1]), false);
+}

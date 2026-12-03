@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const root = process.env.MAGNETIC_TEST_DIR;
+const {
+    MAGNET_TIERS, canSuck, comboRadiusBonus, effRadius, isBlocked, rankLabel,
+    starsFor, tierForMass, totalSuckableMass,
+} = require(join(root, 'core/suck-rules.js'));
+const { suck1, suck2, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
+
+test('磁力等级：累计质量跨过阈值就升级，满级封顶', () => {
+    assert.equal(tierForMass(0).level, 1);
+    assert.equal(MAGNET_TIERS.length, 6);
+    for (let i = 1; i < MAGNET_TIERS.length; i += 1) {
+        const need = MAGNET_TIERS[i].need;
+        assert.equal(tierForMass(need - 0.01).level, i, `差一点不该升到 ${i + 1} 级`);
+        assert.equal(tierForMass(need).level, i + 1, `${need} 应该升到 ${i + 1} 级`);
+    }
+    assert.equal(tierForMass(99999).level, 6);
+});
+
+test('可吸判定：等级不够就吸不动，封顶后什么都能吸', () => {
+    const screw = { id: 'a', kind: 'screw', mass: 0.35, pos: [0, 0, 0], size: [0.1, 0.1, 0.1] };
+    const tower = { id: 'b', kind: 'tower', mass: 45, pos: [0, 0, 0], size: [0.6, 1, 0.6] };
+    assert.equal(canSuck(screw, 1), true);
+    assert.equal(canSuck(tower, 1), false);
+    assert.equal(canSuck(tower, 4), false);   // 上限 25
+    assert.equal(canSuck(tower, 5), true);    // 上限 70
+    assert.equal(canSuck({ ...tower, fixed: true }, 6), false);
+});
+
+test('支援关系：支撑件还在就吸不动', () => {
+    const body = { id: 'body', kind: 'tower', mass: 42, pos: [0, 0, 0], size: [0.6, 1, 0.6], supportBy: ['leg-0', 'leg-1'] };
+    assert.equal(isBlocked(body, new Set(['leg-0', 'leg-1'])), true);
+    assert.equal(isBlocked(body, new Set(['leg-0'])), true);
+    assert.equal(isBlocked(body, new Set()), false);
+    assert.equal(isBlocked({ ...body, supportBy: undefined }, new Set(['leg-0'])), false);
+});
+
+test('连击半径：每四层 +8%，最高 +48%', () => {
+    assert.equal(comboRadiusBonus(0), 0);
+    assert.equal(comboRadiusBonus(3), 0);
+    assert.equal(comboRadiusBonus(4), 0.08);
+    assert.equal(comboRadiusBonus(20), 0.4);
+    assert.equal(comboRadiusBonus(40), 0.48);
+    const base = MAGNET_TIERS[0].radius;
+    assert.ok(Math.abs(effRadius(1, 0) - base) < 1e-9);
+    assert.ok(Math.abs(effRadius(1, 40) - base * 1.48) < 1e-9);
+});
+
+test('星级：按占比给 0–3 星', () => {
+    const th = [0.55, 0.7, 0.85];
+    assert.equal(starsFor(0.54, th), 0);
+    assert.equal(starsFor(0.55, th), 1);
+    assert.equal(starsFor(0.7, th), 2);
+    assert.equal(starsFor(0.85, th), 3);
+    assert.equal(rankLabel(0), '未通关');
+    assert.equal(rankLabel(3), '吸空整岛');
+});
+
+test('关卡数据：两关合法，总质量够升到满级', () => {
+    assert.equal(SUCK_LEVELS.length, 2);
+    for (const lv of SUCK_LEVELS) {
+        assert.ok(lv.duration > 0);
+        assert.ok(lv.items.length > 20);
+        assert.equal(new Set(lv.items.map((i) => i.id)).size, lv.items.length, `${lv.id} 有重复 id`);
+        const total = totalSuckableMass(lv);
+        const needTop = MAGNET_TIERS[MAGNET_TIERS.length - 1].need;
+        assert.ok(total > needTop, `${lv.id} 总质量 ${total} 不足以升到 6 级`);
+    }
+});
+
+test('第一关：开局脚下就有能吸的东西，不会卡住', () => {
+    const near = suck1.items.filter((i) => !i.fixed && Math.hypot(i.pos[0], i.pos[2]) < effRadius(1, 0));
+    const easy = near.filter((i) => i.mass <= 1.0);
+    assert.ok(easy.length >= 4, `开局半径内只有 ${easy.length} 件 1 级可吸物`);
+});
+
+test('第二关：塔腿是支撑，腿没拆完塔身不可吸', () => {
+    const legs = suck2.items.filter((i) => i.group === 'tower' && i.kind === 'beam');
+    const bodies = suck2.items.filter((i) => i.supportBy?.length);
+    assert.equal(legs.length, 4);
+    assert.ok(bodies.length >= 3);
+    const remaining = new Set(suck2.items.filter((i) => i.supportBy?.length).map((i) => i.id));
+    for (const l of legs) remaining.add(l.id);
+    assert.equal(isBlocked(bodies[0], remaining), true);
+    for (const l of legs) remaining.delete(l.id);
+    assert.equal(isBlocked(bodies[0], remaining), false);
+});
