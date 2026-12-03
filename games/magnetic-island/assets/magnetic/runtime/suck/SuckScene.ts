@@ -1,14 +1,12 @@
 // 磁力吞噬：关卡编排。建物件、跑磁核、判定吸附、计时与结算。
 // 判定全部走 core/suck-rules，这一层只管“看得见的手感”。
-import { _decorator, Camera, Component, EventTouch, input, Input, Layers, Node, Vec3, primitives, tween } from 'cc';
+import { _decorator, Camera, Component, EventTouch, input, Input, Layers, Node, Vec3, tween } from 'cc';
 import type { SuckLevelDef } from '../../core/suck-types';
 import {
     MAGNET_TIERS, canSuck, effRadius, isBlocked, starsFor, tierForMass, totalSuckableMass,
 } from '../../core/suck-rules';
 import type { MaterialLibrary } from '../visual/material-lib';
 import { GRASS_TOP_Y } from '../visual/island-kit';
-import { GeometryBuilder } from '../visual/geo-builder';
-import { attachMesh, v } from '../visual/model-kit';
 import { lightHaptic } from '../haptics';
 import type { Sfx } from '../Sfx';
 import { MagnetCore } from './MagnetCore';
@@ -47,6 +45,15 @@ export class SuckScene extends Component {
     private waitedTierHint = '';
     private lastPulse = 0;
 
+    // 大场面：塔倒塌、整岛下沉
+    private island: Node | null = null;
+    private collapsed = false;
+    private sinking = false;
+    private sinkK = 0;
+    private settleT = 0;
+    private scars: Node[] = [];
+    private readonly islandHome = new Vec3();
+
     // 屏幕位移 → 世界位移的 2x2 基（相机固定，标定一次）
     private exs = new Vec3(1, 0, 0);
     private ezs = new Vec3(0, 0, 1);
@@ -62,13 +69,20 @@ export class SuckScene extends Component {
         parent: Node,
         hud: SuckHud,
         sfx?: Sfx,
+        island?: Node | null,
     ): void {
         this.level = level;
         this.lib = lib;
         this.camera = camera;
         this.hud = hud;
         this.sfx = sfx ?? null;
+        this.island = island ?? null;
+        this.collapsed = false;
+        this.sinking = false;
+        this.sinkK = 0;
+        this.settleT = 0;
         this.items = [];
+        this.scars = [];
         this.absorbMass = 0;
         this.combo = 0;
         this.comboT = 0;
@@ -79,14 +93,24 @@ export class SuckScene extends Component {
         this.lastPulse = 0;
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
+        // 可吸物挂在岛体下：岛下沉时物件跟着掉，磁核留在原地把零件往上拽
+        const host = island ?? parent;
         const root = new Node('磁力吞噬');
         root.layer = Layers.Enum.DEFAULT;
-        root.setParent(parent);
+        root.setParent(host);
         this.root = root;
+        // 每局都把岛体归位：上一局沉到 -2.6 的偏移不能带进新一局
+        if (island) {
+            island.setPosition(0, 0, 0);
+            island.setRotationFromEuler(0, 0, 0);
+            island.setScale(1, 1, 1);
+            this.islandHome.set(0, 0, 0);
+        } else {
+            this.islandHome.set(0, 0, 0);
+        }
 
-        this.buildIslandDressing(root);
         this.spawnItems(root);
-        this.core = new MagnetCore(root, lib);
+        this.core = new MagnetCore(parent, lib);
         this.core.setFieldRadius(effRadius(1, 0));
         this.calibrate();
 
@@ -115,12 +139,78 @@ export class SuckScene extends Component {
 
     // ---------- 场景 ----------
 
-    /** 岛上不属于任何可吸物的固定装饰：塔的混凝土基座、几块不可吸的岩。 */
-    private buildIslandDressing(parent: Node): void {
-        const lib = this.lib;
-        const b = new GeometryBuilder();
-        b.add({ geometry: primitivesTorus(this.level.islandRadius * 0.985, 0.055), position: v(0, GRASS_TOP_Y - 0.01, 0) });
-        attachMesh(parent, b.build(), lib.brass(6), false);
+    /** 支撑件全被吸走 → 整组塌下来（塔的主体砸在岛上）。 */
+    private checkCollapse(): void {
+        if (this.collapsed || !this.level.collapseGroup) return;
+        const g = this.level.collapseGroup;
+        let hasRoot = false;
+        for (const it of this.items) {
+            if (it.def.group !== g || it.def.supportBy) continue;
+            hasRoot = true;
+            if (it.alive) return; // 还有腿撑着，不倒
+        }
+        if (!hasRoot) return;
+
+        this.collapsed = true;
+        const falling: SuckItemView[] = [];
+        let cx = 0;
+        let cz = 0;
+        for (const it of this.items) {
+            if (it.def.group !== g || !it.alive || !it.def.supportBy) continue;
+            falling.push(it);
+            cx += it.def.pos[0];
+            cz += it.def.pos[2];
+        }
+        if (falling.length === 0) return;
+        cx /= falling.length;
+        cz /= falling.length;
+        // 按扇区朝四面炸开：单靠“离质心方向”会让整座塔倒在同一个点上
+        for (let i = 0; i < falling.length; i += 1) {
+            const ang = (Math.PI * 2 * i) / falling.length + 0.55;
+            falling[i].tumble(Math.cos(ang), Math.sin(ang));
+        }
+        void cx; void cz;
+        this.sfx?.play('clank', 1.0);
+        this.core?.pulse(0.4);
+        lightHaptic();
+        this.hud?.hint('塔失去支撑，整座塌了');
+    }
+
+    /** 吸到阈值：整岛倾斜着沉进云海，剩下的零件被磁核从下坠的岛上拽走。 */
+    private stepSink(dt: number): void {
+        if (!this.sinking) {
+            const ratio = this.absorbMass / this.totalMass;
+            if (ratio < this.level.sinkRatio) return;
+            this.sinking = true;
+            this.sinkK = 0;
+            this.sfx?.play('roll', 0.9);
+            this.core?.pulse(0.5);
+            lightHaptic();
+            this.hud?.hint('岛被吸塌了，往下沉');
+            return;
+        }
+        if (this.sinkK >= 1) {
+            // 沉完先留 0.9 秒看岛沉下去，再结算
+            this.settleT += dt;
+            if (this.settleT < 0.9) return;
+            for (const it of this.items) {
+                if (!it.alive) continue;
+                this.absorbMass += it.mass;
+                it.kill();
+            }
+            this.finish(this.absorbMass / this.totalMass);
+            return;
+        }
+        this.sinkK = Math.min(1, this.sinkK + dt / 3.2);
+        const e = this.sinkK * this.sinkK;
+        const isl = this.island;
+        if (isl) {
+            // 边沉边缩小：只往下平移会让岛在透视里扑面变大，反而是“升起来”的错觉
+            isl.setPosition(this.islandHome.x, this.islandHome.y - 4.4 * e, this.islandHome.z);
+            isl.setRotationFromEuler(9 * e, 0, -7 * e);
+            const k = 1 - 0.42 * e;
+            isl.setScale(k, k, k);
+        }
     }
 
     private spawnItems(parent: Node): void {
@@ -198,7 +288,8 @@ export class SuckScene extends Component {
 
         const cx = this.core.x;
         const cz = this.core.z;
-        const radius = effRadius(this.level_, this.combo);
+        // 下沉阶段：磁核把整座岛残骸往外拽，半径临时放大
+        const radius = this.sinking ? 6.4 : effRadius(this.level_, this.combo);
         let gained = 0;
 
         for (const it of this.items) {
@@ -236,9 +327,13 @@ export class SuckScene extends Component {
             }
         }
 
+        this.checkCollapse();
+        this.stepSink(step);
+
         // 结算
         const ratio = this.absorbMass / this.totalMass;
-        if (!this.cleared && (this.timeLeft <= 0 || ratio >= 0.999)) {
+        // 下沉演出优先：正在沉岛就不许结算，否则动画会被结算打断
+        if (!this.cleared && !this.sinking && (this.timeLeft <= 0 || ratio >= 0.999)) {
             this.finish(ratio);
             return;
         }
@@ -254,6 +349,7 @@ export class SuckScene extends Component {
     }
 
     private bounce(it: SuckItemView): void {
+        if (it.tumbled) return;
         const now = performance.now();
         if (now - this.lastPulse < 90) return;
         this.lastPulse = now;
@@ -271,7 +367,13 @@ export class SuckScene extends Component {
         if (!this.root) return;
         const p = it.pos;
         const r = Math.max(0.1, Math.min(0.4, it.def.size[0] * 0.35));
-        attachScar(this.root, p.x, p.z, r, this.lib);
+        const n = attachScar(this.root, p.x, p.z, r, this.lib);
+        // 凹坑只留最近 18 个：几百个叠在中心会糊成一块恶心的灰斑
+        this.scars.push(n);
+        if (this.scars.length > 18) {
+            const old = this.scars.shift();
+            if (old) old.active = false;
+        }
     }
 
     private finish(ratio: number): void {
@@ -307,6 +409,14 @@ export class SuckScene extends Component {
 
     debugMove(x: number, z: number): void { this.core?.setTarget(x, z); }
 
+    /** 直接触发整岛下沉，用来单独验证演出，不必先把岛吸到 80%。 */
+    debugSink(): void {
+        this.sinking = true;
+        this.sinkK = 0;
+        this.settleT = 0;
+        this.hud?.hint('岛被吸塌了，往下沉');
+    }
+
     /** 一键吸走所有当前可吸的物件，用于验证结算。 */
     debugVacuum(): number {
         let n = 0;
@@ -326,6 +436,3 @@ function tierHint(level: number): string {
     return names[level] ?? `磁力 ${level} 级`;
 }
 
-function primitivesTorus(r: number, t: number) {
-    return primitives.torus(r, t, { radialSegments: 8, tubularSegments: 64 });
-}

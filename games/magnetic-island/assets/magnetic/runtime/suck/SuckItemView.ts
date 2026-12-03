@@ -1,6 +1,6 @@
 // 单件可吸物：idle → (struggle) → pulling → dead。
 // 吸附是纯位移 + 缩放，不做物理。质感全靠“先挣扎一下、再被拽走”的节奏。
-import { Layers, Node, Vec3 } from 'cc';
+import { Layers, Node, Vec3, tween } from 'cc';
 import type { SuckItemDef } from '../../core/suck-types';
 import type { MaterialLibrary } from '../visual/material-lib';
 import { attachItemVisual } from './SuckKit';
@@ -18,6 +18,8 @@ export class SuckItemView {
     private struggleTotal = 0;
     private pullSpeed = 0;
     private shrink = 1;
+    /** 已经倒过一次：不再参与“吸不动就弹一下”的演出，避免把倒地位置弹回去 */
+    tumbled = false;
     private readonly base = new Vec3();
     private readonly tmp = new Vec3();
 
@@ -45,11 +47,16 @@ export class SuckItemView {
         this.struggleT = this.struggleTotal;
     }
 
+    /** 拉走速度：越重越慢，但不能为 0。 */
+    private speedFor(): number {
+        return 2.2 + Math.min(4.2, 6.4 - (this.def.mass / 40));
+    }
+
     /** 正式开始被拉走。 */
     beginPull(radius: number, coreX: number, coreZ: number): void {
         if (this.state === 'pulling' || this.state === 'dead') return;
         this.state = 'pulling';
-        this.pullSpeed = 2.2 + Math.min(4.2, 6.4 - (this.def.mass / 40));
+        this.pullSpeed = this.speedFor();
         void radius; void coreX; void coreZ;
     }
 
@@ -62,7 +69,11 @@ export class SuckItemView {
             const k = 0.045 * Math.max(0, this.struggleT / this.struggleTotal);
             this.tmp.set(this.base.x + Math.sin(performance.now() * 0.09) * k, this.base.y + Math.cos(performance.now() * 0.11) * k * 0.6, this.base.z + Math.sin(performance.now() * 0.07 + 1) * k);
             this.node.setPosition(this.tmp);
-            if (this.struggleT <= 0) this.state = 'pulling';
+            if (this.struggleT <= 0) {
+                // 挣扎结束必须补速度：否则重件会停在 pulling 态却永远不动
+                this.state = 'pulling';
+                this.pullSpeed = this.speedFor();
+            }
             return false;
         }
         if (this.state !== 'pulling') return false;
@@ -72,7 +83,7 @@ export class SuckItemView {
         const dz = coreZ - p.z;
         const dy = CORE_Y - p.y;
         const dist = Math.hypot(dx, dy, dz);
-        if (dist < 0.26) {
+        if (dist < 0.34) {
             this.state = 'dead';
             this.node.active = false;
             return true;
@@ -81,11 +92,43 @@ export class SuckItemView {
         // 越靠近越快，读成“被吸进去”
         const boost = 1 + Math.max(0, 1 - dist / Math.max(0.001, radius)) * 1.6;
         const v = this.pullSpeed * boost;
-        this.node.setPosition(p.x + (dx / dist) * v * dt, p.y + (dy / dist) * v * dt + 0.5 * dt, p.z + (dz / dist) * v * dt);
+        // 关键：单帧位移不得超过剩余距离的一半，否则高速重件会穿过磁核飞出去
+        const stepLen = Math.min(v * dt, dist * 0.5);
+        this.node.setPosition(
+            p.x + (dx / dist) * stepLen,
+            p.y + (dy / dist) * stepLen,
+            p.z + (dz / dist) * stepLen,
+        );
         this.shrink += (0.1 - this.shrink) * t * 2;
         const s = Math.max(0.08, this.shrink);
         this.node.setScale(s, s, s);
         return false;
+    }
+
+    /** 失去支撑：整件朝 (dx,dz) 方向砸下去，落地后继续可吸。 */
+    tumble(dx: number, dz: number): void {
+        if (this.state === 'pulling' || this.state === 'dead') return;
+        this.tumbled = true;
+        const n = this.node;
+        const from = n.position.clone();
+        const yaw = n.eulerAngles.y;
+        const fall = new Vec3(from.x + dx * 1.5, 0.30, from.z + dz * 1.5);
+        // 先轻微抬起（失重的半秒），再加速砸地
+        tween(n)
+            .to(0.14, { position: new Vec3(from.x, from.y + 0.10, from.z) })
+            .to(0.50, { position: fall, eulerAngles: new Vec3(0, yaw, 76) }, { easing: 'quadIn' })
+            .to(0.10, { position: new Vec3(fall.x, 0.26, fall.z) })
+            .to(0.10, { position: fall })
+            .call(() => { this.base.set(fall); })
+            .start();
+        this.state = 'idle';
+    }
+
+    /** 直接被吞（下沉收尾用），不走位移。 */
+    kill(): void {
+        if (this.state === 'dead') return;
+        this.state = 'dead';
+        this.node.active = false;
     }
 
     dispose(): void {

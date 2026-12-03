@@ -178,6 +178,7 @@ export class GameBootstrap extends Component {
     private sequence: ActivationSequence | null = null;
     private flow: FlowScene | null = null;
     private suck: SuckScene | null = null;
+    private islandRoot: Node | null = null;
     private sfx: Sfx | null = null;
     private ready = false;
 
@@ -249,6 +250,7 @@ export class GameBootstrap extends Component {
             state: () => this.suck?.debugState() ?? null,
             move: (x: number, z: number) => this.suck?.debugMove(x, z),
             vacuum: () => this.suck?.debugVacuum() ?? 0,
+            sink: () => this.suck?.debugSink(),
             restart: () => this.restartSuck(),
             setLevel: (index: number) => { this.levelIndex = index; this.restartSuck(); },
         };
@@ -262,7 +264,7 @@ export class GameBootstrap extends Component {
             progress: (t) => this.hud?.setProgress(t),
             hint: (t) => this.hud?.setHint(t),
             result: (title, body) => this.hud?.showResult(title, body, false),
-        }, this.sfx ?? undefined);
+        }, this.sfx ?? undefined, this.islandRoot);
     }
 
     private restartSuck(): void {
@@ -516,7 +518,7 @@ export class GameBootstrap extends Component {
 
     // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------
 
-    private buildIsland(mode: 'legacy' | 'suck' = 'legacy'): void {
+    private buildIsland(mode: 'legacy' | 'suck' = 'legacy'): Node {
         const lib = this.lib as MaterialLibrary;
         const island = new Node('浮岛');
         island.layer = Layers.Enum.DEFAULT;
@@ -534,7 +536,7 @@ export class GameBootstrap extends Component {
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
         this.addMeshNode(island, '黄铜岛缘', rimB.build(), lib.brass(8));
         this.addMeshNode(island, '岛缘铆钉', buildRimRivets(), lib.brass(1), false);
-        if (mode === 'suck') return; // 吞噬玩法的塔由关卡数据提供，不能是一整块
+        if (mode === 'suck') { this.islandRoot = island; return island; } // 吞噬玩法的塔由关卡数据提供，不能是一整块
         // 塔基底座（三块大搪瓷箱）+ 风机塔：静态装饰，合并成少量 Mesh
         const brass = new GeometryBuilder();
         const pile: PileEnamel = { cream: new GeometryBuilder(), teal: new GeometryBuilder(), coral: new GeometryBuilder() };
@@ -555,6 +557,8 @@ export class GameBootstrap extends Component {
         rotor(rb, re, 2.1);
         this.addMeshNode(this.rotorNode, '叶轮-黄铜', rb.build(), lib.brass(1));
         this.addMeshNode(this.rotorNode, '叶轮-帆', re.build(), lib.enamel(ENAMEL.cream));
+        this.islandRoot = island;
+        return island;
     }
 
     // ---------- 零件 / 接口 / 连接标记 ----------

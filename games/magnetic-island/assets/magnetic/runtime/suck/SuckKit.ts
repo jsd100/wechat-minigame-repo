@@ -133,7 +133,7 @@ export function attachItemVisual(node: Node, item: SuckItemDef, lib: MaterialLib
 
 /** 物件被吸走后留下的凹坑：一圈浅色凹陷 + 金属屑。共用一个圆盘 mesh，靠缩放区分大小。 */
 let scarMesh: Mesh | null = null;
-export function attachScar(parent: Node, x: number, z: number, radius: number, lib: MaterialLibrary): void {
+export function attachScar(parent: Node, x: number, z: number, radius: number, lib: MaterialLibrary): Node {
     if (!scarMesh) {
         const b = new GeometryBuilder();
         b.add({ geometry: cyl(1, 0.92, 0.02, 18) });
@@ -145,5 +145,6 @@ export function attachScar(parent: Node, x: number, z: number, radius: number, l
     n.setParent(parent);
     n.setPosition(x, 0.19, z);
     n.setScale(radius, 1, radius);
-    attachMesh(n, scarMesh, lib.flat([0.40, 0.45, 0.33, 1]), false);
+    attachMesh(n, scarMesh, lib.flat([0.34, 0.40, 0.27, 1]), false);
+    return n;
 }
