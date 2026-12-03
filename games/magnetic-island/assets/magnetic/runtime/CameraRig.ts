@@ -46,8 +46,8 @@ export class CameraRig extends Component {
      * @param halfD 布局半深（Z 方向，相对 center）
      */
     focus(center: Vec3, halfW: number, halfD: number, halfH?: number): void {
-        // 视点整体下压：竖屏上方 30% 是纯天空，把岛往上推，天空只留一条
-        this.target.set(center.x, center.y - 0.6, center.z);
+        // 视点略低于岛面：岛心落在屏幕 49% 左右，上方留给天空和提示、下方只留一窄条云
+        this.target.set(center.x, center.y - 0.3, center.z);
         this.halfW = halfW;
         this.halfD = halfD;
         this.halfH = halfH ?? 1;
@@ -56,19 +56,20 @@ export class CameraRig extends Component {
     }
 
     /** 当前视角下让包围盒刚好不出框所需的相机距离。 */
-    private fitDistance(yawDeg: number): number {
+    private fitDistance(_yawDeg: number): number {
         const windowSize = screen.windowSize;
         const aspect = windowSize.height > 0 ? windowSize.width / windowSize.height : 0.5;
         const vFov = (this.camera?.fov ?? FOV_DEG) * DEG2RAD;
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-        // 旋转 yaw 后，包围盒在相机右方向上的投影半宽
-        const c = Math.abs(Math.cos(yawDeg * DEG2RAD)); const sn = Math.abs(Math.sin(yawDeg * DEG2RAD));
-        const projectedHalfW = this.halfW * c + this.halfD * sn;
+        // 取两个水平半轴里大的那个作为固定需求：旋转视角时距离完全不变，
+        // 岛在屏幕上始终是同一圈大小。斜角时岛缘会被裁掉一点，换来可玩面积恒定
+        const projectedHalfW = Math.max(this.halfW, this.halfD);
         // 允许横向溢出 12%：竖屏太窄，按“刚好不出框”算岛永远只占中间一条，
         // 略微裁掉岛缘换来岛面在屏幕上大一圈，可玩区域反而更好点
         const dHorizontal = (projectedHalfW * 1.12 + 0.12) / Math.tan(hFov / 2);
-        // 俯视下地面纵深在屏幕上按 sin(pitch) 压缩
-        const dVertical = Math.max(this.halfH, this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + 0.9) / Math.tan(vFov / 2);
+        // 竖向需求：纵深按 sin(pitch) 压缩、高度按 cos(pitch) 投影，不能用 halfH 直接除，
+        // 否则竖塔会把相机推得过远
+        const dVertical = (this.halfD * Math.sin(PITCH_DEG * DEG2RAD) + this.halfH * Math.cos(PITCH_DEG * DEG2RAD) + 0.5) / Math.tan(vFov / 2);
         return Math.max(dHorizontal, dVertical);
     }
 

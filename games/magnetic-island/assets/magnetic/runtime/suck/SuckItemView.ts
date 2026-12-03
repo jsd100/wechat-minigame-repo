@@ -10,7 +10,7 @@ import { attachItemVisual } from './SuckKit';
 // 适合的是"单体、轮廓简单、几何体读不出细节"的件，先留空，等对应插画齐了再逐个打开。
 // panel 试过，不行：搪瓷板是 0.08 厚的躺平板，插画贴到竖直面片上会立起来，
 // 满岛碎白片比原来的薄板更乱。躺平的薄件不能用竖直 sprite。
-const SPRITE_KINDS: ReadonlySet<string> = new Set(['gear', 'rock', 'base']);
+const SPRITE_KINDS: ReadonlySet<string> = new Set(['gear']);
 const FLIP_Y = new Quat();
 Quat.fromAxisAngle(FLIP_Y, Vec3.UNIT_Y, Math.PI);
 /** 所有 sprite 共用一张 1×1 面片。 */
