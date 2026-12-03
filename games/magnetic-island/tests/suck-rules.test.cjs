@@ -89,7 +89,7 @@ test('第三关：岩柱固定不可吸，且不计入可吸总质量', () => {
 
 test('第二关：塔腿压着塔身，腿没拆完塔身不可吸', () => {
     const legs = suck2.items.filter((i) => i.group === 'tower' && i.kind === 'beam');
-    const bodies = suck2.items.filter((i) => i.kind === 'tower');
+    const bodies = suck2.items.filter((i) => i.kind === 'tower' && i.group === 'tower');
     assert.equal(legs.length, 4);
     assert.ok(bodies.length >= 3);
 

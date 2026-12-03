@@ -57,6 +57,8 @@ export interface SuckLevelDef {
     /** 秒。 */
     duration: number;
     islandRadius: number;
+    /** 磁核出生点 [x, z]：结构立在岛中央时，出生点要避开它，否则开局磁核卡在结构里 */
+    spawn?: [number, number];
     items: SuckItemDef[];
     /** 一星 / 二星 / 三星的质量占比。 */
     starRatio: [number, number, number];
@@ -84,4 +86,6 @@ export interface SuckLevelDef {
     skyIsland?: SkyIslandDef;
     /** 浮岛砸下来的目标石板。 */
     slab?: SlabDef;
+    /** 结构塌下来能砸碎的其它目标：落点附近的 id 被砸碎，reveal 里的件解除封锁 */
+    crushTargets?: { id: string; reveal: string[]; radius?: number }[];
 }

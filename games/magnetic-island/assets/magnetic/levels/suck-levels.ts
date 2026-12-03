@@ -65,7 +65,20 @@ const starterScrews: SuckItemDef[] = [
     yaw: i * 47,
 }));
 
+// 一摞四段箱子：拆掉最下面那段，上面三段整摞倒下来。第 1 关唯一的“结构”，
+// 让玩家在纯扫场之外第一次看到“先拆支撑”的收益，也把视线从地面抬到立体。
+const STACK_IDS = ['stack-0', 'stack-1', 'stack-2', 'stack-3'];
+const stackItems: SuckItemDef[] = STACK_IDS.map((id, i) => ({
+    id, kind: 'tower' as const, mass: i === 0 ? 12 : 9,
+    pos: [1.15, G + 0.32 + i * 0.5, 1.55] as [number, number, number],
+    size: [0.62, 0.48, 0.62] as [number, number, number],
+    color: (['coral', 'cream', 'teal', 'cream'] as SuckColor[])[i],
+    supportBy: i > 0 ? [STACK_IDS[i - 1]] : undefined,
+    group: 'stack',
+}));
+
 const islandAItems: SuckItemDef[] = [
+    ...stackItems,
     ...starterScrews,
     ...scatter(11, 's', {
         kind: 'screw', count: 72, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.45, rMax: 2.9,
@@ -94,6 +107,11 @@ export const suck1: SuckLevelDef = {
     islandRadius: 3.2,
     items: islandAItems,
     starRatio: [0.55, 0.7, 0.85],
+    // 一摞箱子：抽掉最下面那段，上面整摞倒
+    collapseGroup: 'stack',
+    collapseRoots: ['stack-0'],
+    collapseThreshold: 1,
+    spawn: [-0.15, 0.55],
     sinkRatio: 0.8,
 };
 
@@ -120,22 +138,69 @@ const bodyItems: SuckItemDef[] = bodyIds.map((id, i) => ({
     id,
     kind: 'tower',
     mass: 42,
-    pos: [TOWER_X, G + 1.15 + i * 0.62, TOWER_Z],
+    pos: [TOWER_X, G + 1.15 + i * 0.78, TOWER_Z],
     size: [0.66, 0.62, 0.66],
     color: (['cream', 'teal', 'cream'] as SuckColor[])[i],
     supportBy: LEG_IDS,
     group: 'tower',
 }));
 
+// 塔底三个方向各一个目标：东边一块石板压着矿，西边一座小塔，南边空地。
+// 拆哪条腿 → 塔就往它对面倒 → 砸到什么全看这一下选择。
+const SLAB2_X = 1.42;
+const SLAB2_Z = TOWER_Z;
+const SLAB2_PIT = ['b2-0', 'b2-1', 'b2-2', 'b2-3', 'b2-4', 'b2-5'];
+const slab2: SuckItemDef = {
+    id: 'slab-2', kind: 'rock', mass: 24,
+    pos: [SLAB2_X, G + 0.16, SLAB2_Z], size: [1.15, 0.26, 1.15],
+};
+const slab2Pit: SuckItemDef[] = SLAB2_PIT.map((id, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    const r = i < 2 ? 0.16 : 0.38;
+    return {
+        id, kind: 'gear' as const, mass: 5,
+        pos: [SLAB2_X + Math.cos(a) * r, G + 0.10, SLAB2_Z + Math.sin(a) * r] as [number, number, number],
+        size: [0.42, 0.18, 0.42] as [number, number, number],
+        color: 'coral' as SuckColor,
+        supportBy: ['slab-2'],
+    };
+});
+
+const MINI_X = -1.46;
+const MINI_IDS = ['mini-0', 'mini-1', 'mini-2'];
+const miniTower: SuckItemDef[] = MINI_IDS.map((id, i) => ({
+    id, kind: 'tower' as const, mass: i === 0 ? 12 : 9,
+    pos: [MINI_X, G + 0.30 + i * 0.52, TOWER_Z] as [number, number, number],
+    size: [0.52, 0.46, 0.52] as [number, number, number],
+    color: (['teal', 'cream', 'coral'] as SuckColor[])[i],
+    supportBy: i > 0 ? [MINI_IDS[i - 1]] : undefined,
+    group: 'mini',
+}));
+const MINI_PIT = ['m-0', 'm-1', 'm-2', 'm-3'];
+const miniPit: SuckItemDef[] = MINI_PIT.map((id, i) => {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    return {
+        id, kind: 'gear' as const, mass: 4,
+        pos: [MINI_X + Math.cos(a) * 0.34, G + 0.10, TOWER_Z + Math.sin(a) * 0.34] as [number, number, number],
+        size: [0.40, 0.18, 0.40] as [number, number, number],
+        color: 'teal' as SuckColor,
+        supportBy: ['mini-0'],
+    };
+});
+
 const islandBBase: SuckItemDef[] = [
     ...legItems,
+    slab2,
+    ...slab2Pit,
+    ...miniTower,
+    ...miniPit,
     ...bodyItems,
     {
-        id: 'cap-0', kind: 'tower', mass: 26, pos: [TOWER_X, G + 3.0, TOWER_Z], size: [0.56, 0.5, 0.56],
+        id: 'cap-0', kind: 'tower', mass: 26, pos: [TOWER_X, G + 3.52, TOWER_Z], size: [0.56, 0.5, 0.56],
         color: 'coral', supportBy: bodyIds, group: 'tower',
     },
-    ...scatter(21, 's', { kind: 'screw', count: 48, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.45, rMax: 2.9, avoid: (x, z) => Math.hypot(x - TOWER_X, z - TOWER_Z) < 0.85 }),
-    ...scatter(22, 'g', { kind: 'gear', count: 18, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.85, rMax: 2.9, avoid: (x, z) => Math.hypot(x - TOWER_X, z - TOWER_Z) < 0.9 }),
+    ...scatter(21, 's', { kind: 'screw', count: 48, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.45, rMax: 2.9, avoid: (x, z) => Math.hypot(x - TOWER_X, z - TOWER_Z) < 0.85 || Math.hypot(x - SLAB2_X, z - SLAB2_Z) < 0.95 || Math.hypot(x - MINI_X, z - TOWER_Z) < 0.85 }),
+    ...scatter(22, 'g', { kind: 'gear', count: 18, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.85, rMax: 2.9, avoid: (x, z) => Math.hypot(x - TOWER_X, z - TOWER_Z) < 0.9 || Math.hypot(x - SLAB2_X, z - SLAB2_Z) < 1.0 || Math.hypot(x - MINI_X, z - TOWER_Z) < 0.9 }),
     ...scatter(23, 'p', { kind: 'panel', count: 10, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.3, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
     ...scatter(24, 'b', { kind: 'beam', count: 5, mass: 18, size: [1.0, 0.28, 0.18], rMin: 1.95, rMax: 2.95 }),
     { id: 'base-0', kind: 'base', mass: 90, pos: [2.0, G + 0.29, 1.6], size: [1.0, 0.48, 1.0] },
@@ -144,14 +209,22 @@ const islandBBase: SuckItemDef[] = [
 
 export const suck2: SuckLevelDef = {
     id: 'suck-2',
-    title: '先把腿拆了',
-    brief: '塔身太高吸不到：拆掉塔腿，让它塌下来',
+    title: '拆哪条腿',
+    brief: '塔往哪边倒，取决于你留下哪条腿',
     duration: 90,
     islandRadius: 3.2,
     items: islandBBase,
     starRatio: [0.6, 0.72, 0.85],
-    collapseGroup: 'tower',
+    collapseGroup: ['tower', 'mini'],
+    spawn: [0.95, 1.25],
     collapseRoots: LEG_IDS,
+    collapseRootsByGroup: { tower: LEG_IDS, mini: ['mini-0'] },
+    collapseThresholdByGroup: { tower: 3, mini: 1 },
+    // 东边石板、西边小塔都是“倒下来才吃得到”的目标
+    crushTargets: [
+        { id: 'slab-2', reveal: SLAB2_PIT, radius: 1.35 },
+        { id: 'mini-0', reveal: MINI_PIT, radius: 1.5 },
+    ],
     sinkRatio: 0.8,
 };
 
@@ -239,6 +312,7 @@ export const suck3: SuckLevelDef = {
     starRatio: [0.58, 0.7, 0.84],
     // 塔和石柱是两组独立结构，各自塌一次
     collapseGroup: ['tower', 'stoneslab'],
+    spawn: [0.35, 0.9],
     collapseRootsByGroup: { tower: LEG_IDS, stoneslab: STONE_IDS },
     collapseThresholdByGroup: { tower: 4, stoneslab: 2 },
     slab: { id: 'slab-3', hitRadius: 0.6, grazeRadius: 1.2, pitItems: SLAB3_PIT },
@@ -318,6 +392,7 @@ export const suck4: SuckLevelDef = {
     items: islandDItems,
     starRatio: [0.55, 0.68, 0.85],
     collapseGroup: 'deck',
+    spawn: [-0.4, 1.35],
     collapseRoots: PLINTH_IDS,
     collapseThreshold: 3,
     // 平台本身就是“锤子”：柱子的支撑一断，它砸到地上就碎，底下的矿跟着露出来

@@ -22,11 +22,11 @@ export class MagnetCore {
     private fieldTarget = 1;
     private spin = 0;
 
-    constructor(parent: Node, lib: MaterialLibrary) {
+    constructor(parent: Node, lib: MaterialLibrary, spawn: [number, number] = [0, 0]) {
         this.node = new Node('磁核');
         this.node.layer = Layers.Enum.DEFAULT;
         this.node.setParent(parent);
-        this.pos.set(0, CORE_Y, 0);
+        this.pos.set(spawn[0], CORE_Y, spawn[1]);
         this.node.setPosition(this.pos);
 
         this.shell = new Node('core');

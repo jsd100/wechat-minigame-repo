@@ -146,7 +146,7 @@ export class SuckScene extends Component {
         if (level.skyIsland) {
             this.sky = new SkyIsland(root, level.skyIsland.pos, level.skyIsland.radius, lib);
         }
-        this.core = new MagnetCore(parent, lib);
+        this.core = new MagnetCore(parent, lib, level.spawn);
         this.core.setFieldRadius(effRadius(1, 0));
         this.calibrate();
 
@@ -289,7 +289,7 @@ export class SuckScene extends Component {
         if (this.level.slab) {
             this.scheduleOnce(() => {
                 if (!this.isValid) return;
-                this.impactAt(cx, cz);
+                this.impactAt(cx, cz, cx + dx * 1.5, cz + dz * 1.5);
             }, 0.8);
         }
     }
@@ -536,7 +536,7 @@ export class SuckScene extends Component {
      * 落地冲击：石板按落点距离分三档（砸碎 / 砸裂 / 砸偏），
      * 并砸死半径内的承重件，让它们所属的组在下一帧由 checkCollapse 自然塌落。
      */
-    private impactAt(x: number, z: number): void {
+    private impactAt(x: number, z: number, lx = x, lz = z): void {
         if (this.chainDepth >= 3) return;
         this.chainDepth += 1;
         this.slowT = Math.max(this.slowT, 0.25);
@@ -564,6 +564,17 @@ export class SuckScene extends Component {
                     this.hud?.hint('没砸到板子，先把它吸走');
                 }
             }
+        }
+
+        // 其它可砸目标按“落点”算：塔 / 平台是朝倒向飞出去的，不是原地塌
+        for (const c of this.level.crushTargets ?? []) {
+            const it = this.items.find((v) => v.def.id === c.id);
+            if (!it?.alive) continue;
+            const d = Math.hypot(it.def.pos[0] - lx, it.def.pos[2] - lz);
+            if (d > (c.radius ?? 1.5)) continue;
+            this.absorbMass += it.mass;
+            it.kill();
+            for (const id of c.reveal) this.exposed.add(id);
         }
 
         const r = this.level.chainRadius ?? 1.5;
