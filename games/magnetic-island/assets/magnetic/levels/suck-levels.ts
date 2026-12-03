@@ -155,4 +155,56 @@ export const suck2: SuckLevelDef = {
     sinkRatio: 0.8,
 };
 
-export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2];
+// ---------- 岛 C · 岩障（第 3 关，绕路） ----------
+
+/** 吸不动的岩柱：挡在中间，逼玩家绕开走位，而不是站着挂机。 */
+const rockPillars: SuckItemDef[] = [
+    { id: 'rock-0', kind: 'rock', mass: 0, pos: [-1.15, G + 0.36, -1.35], size: [1.6, 0.72, 1.6], fixed: true },
+    { id: 'rock-1', kind: 'rock', mass: 0, pos: [1.35, G + 0.32, -1.05], size: [1.4, 0.64, 1.4], fixed: true },
+    { id: 'rock-2', kind: 'rock', mass: 0, pos: [0.15, G + 0.40, -2.25], size: [1.7, 0.80, 1.7], fixed: true },
+];
+
+const islandCItems: SuckItemDef[] = [
+    ...rockPillars,
+    // 塔挪到岩障后面：要先绕过去才能拆腿
+    ...LEG_IDS.map((id, i) => {
+        const a = (i / 4) * Math.PI * 2 + 1.1;
+        return {
+            id: `leg-${i}`, kind: 'beam' as const, mass: 16,
+            pos: [1.15 + Math.cos(a) * 0.52, G + 0.55, 1.45 + Math.sin(a) * 0.52] as [number, number, number],
+            size: [0.78, 0.34, 0.16] as [number, number, number],
+            yaw: (a * 180) / Math.PI + 90, group: 'tower',
+        };
+    }),
+    ...['body-0', 'body-1', 'body-2'].map((id, i) => ({
+        id, kind: 'tower' as const, mass: 42,
+        pos: [1.15, G + 1.15 + i * 0.62, 1.45] as [number, number, number],
+        size: [0.66, 0.62, 0.66] as [number, number, number],
+        color: (['teal', 'cream', 'teal'] as SuckColor[])[i],
+        supportBy: LEG_IDS, group: 'tower',
+    })),
+    {
+        id: 'cap-0', kind: 'tower', mass: 26, pos: [1.15, G + 3.0, 1.45], size: [0.56, 0.5, 0.56],
+        color: 'coral', supportBy: ['body-0', 'body-1', 'body-2'], group: 'tower',
+    },
+    ...scatter(31, 's', { kind: 'screw', count: 64, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.30, rMax: 2.92, avoid: (x, z) => rockPillars.some((r) => Math.hypot(x - r.pos[0], z - r.pos[2]) < 1.15) }),
+    ...scatter(32, 'g', { kind: 'gear', count: 26, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.30, rMax: 2.92, avoid: (x, z) => rockPillars.some((r) => Math.hypot(x - r.pos[0], z - r.pos[2]) < 1.2) }),
+    ...scatter(33, 'p', { kind: 'panel', count: 14, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.70, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
+    ...scatter(34, 'b', { kind: 'beam', count: 8, mass: 18, size: [1.0, 0.28, 0.18], rMin: 1.90, rMax: 2.95 }),
+    { id: 'base-0', kind: 'base', mass: 90, pos: [-2.05, G + 0.29, 1.55], size: [1.0, 0.48, 1.0] },
+    { id: 'base-1', kind: 'base', mass: 90, pos: [2.25, G + 0.29, -0.55], size: [1.0, 0.48, 1.0] },
+];
+
+export const suck3: SuckLevelDef = {
+    id: 'suck-3',
+    title: '石头挡路',
+    brief: '岩柱吸不动，绕开它把后面的金属挖出来',
+    duration: 100,
+    islandRadius: 3.2,
+    items: islandCItems,
+    starRatio: [0.58, 0.7, 0.84],
+    collapseGroup: 'tower',
+    sinkRatio: 0.76,
+};
+
+export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2, suck3];

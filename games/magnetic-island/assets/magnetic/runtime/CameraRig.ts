@@ -103,6 +103,13 @@ export class CameraRig extends Component {
 
     get currentYaw(): number { return this.yaw; }
 
+    /** 首页背景缓慢自转：按角速度推 yaw，不走吸附。 */
+    spin(dt: number, degPerSec: number): void {
+        if (this.locked || this.snapProxy) return;
+        this.yaw += degPerSec * dt;
+        this.apply();
+    }
+
     private tweenTo(targetYaw: number): void {
         if (this.snapProxy) Tween.stopAllByTarget(this.snapProxy);
         const proxy = { yaw: this.yaw };

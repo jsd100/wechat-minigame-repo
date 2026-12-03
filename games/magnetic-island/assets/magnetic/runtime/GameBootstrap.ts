@@ -11,9 +11,14 @@ import type { LevelData, PartDef, PartKind } from '../core/level-types';
 import { LEVELS } from '../levels';
 import { FLOW_LEVELS } from '../levels/flow-levels';
 import { SUCK_LEVELS } from '../levels/suck-levels';
+import { HomeScene } from './HomeScene';
+import { GameSettings, loadSettings, saveSettings } from './settings';
+import { setHapticsEnabled } from './haptics';
 import { SuckScene } from './suck/SuckScene';
+import { attachItemVisual } from './suck/SuckKit';
+import { attachMesh } from './visual/model-kit';
 import type { FlowLevelDef } from '../core/flow-types';
-import type { SuckLevelDef } from '../core/suck-types';
+import type { SuckItemDef, SuckLevelDef } from '../core/suck-types';
 import { FlowScene } from './flow/FlowScene';
 import { Sfx } from './Sfx';
 import { CameraRig } from './CameraRig';
@@ -181,46 +186,136 @@ export class GameBootstrap extends Component {
     private islandRoot: Node | null = null;
     private sfx: Sfx | null = null;
     private ready = false;
+    private home: HomeScene | null = null;
+    private homeSpin = false;
+    private settings: GameSettings = { sound: true, haptic: true, unlocked: 1 };
+    private homeDecor: Node | null = null;
 
     async start(): Promise<void> {
         const effect = this.standardEffect ?? EffectAsset.get('builtin-standard');
         if (!effect) throw new Error('GameBootstrap 无法取得 builtin-standard effect（检查 main.scene 的 standardEffect 引用）');
         this.standardEffect = effect;
-        const suckLevel = SUCK_LEVELS[this.levelIndex];
-        if (suckLevel) { await this.startSuck(suckLevel, effect); return; }
-        const flowLevel = FLOW_LEVELS[this.levelIndex];
-        if (flowLevel) { await this.startFlow(flowLevel, effect); return; }
-        this.controller = this.node.addComponent(LevelController);
-        this.magnet = this.node.addComponent(MagnetController);
-        this.preview = this.node.addComponent(InstallPreview);
-        this.sequence = this.node.addComponent(ActivationSequence);
-        this.goal = this.node.addComponent(GoalProp);
-        this.hud = HudController.create(this.node.scene, {
-            onTapConnection: (id) => this.controller?.onTapConnection(id),
-            onUndo: () => this.controller?.undoLast(),
-            onReset: () => this.controller?.resetLevel(),
-            onToggleMode: () => this.controller?.toggleMode(),
-            onNextLevel: () => this.nextLevel(),
-        });
-        this.setupInput();
+
+        // 世界只建一次：首页和关卡共用同一座岛，避免进关时重建成两套美术
         this.lib = await loadMaterials(effect);
+        this.settings = loadSettings();
+        Sfx.enabled = this.settings.sound;
+        setHapticsEnabled(this.settings.haptic);
+        if (!this.sfx) this.sfx = Sfx.load(this.node);
+        this.setupCamera('home');
         this.buildEnvironment();
-        this.buildIsland();
+        this.buildIsland('suck');
         this.ready = true;
-        this.loadLevel(this.levelIndex);
-        // 调试钩子：供模拟器自动化验证读取状态与屏幕坐标（不参与玩法）
+        this.decorateHome();
+        this.exposeDebug();
+        this.showHome();
+    }
+
+    /** 首页：3D 岛当背景缓慢自转，上面只有标题、一个主按钮、一行进度点。 */
+    private showHome(): void {
+        this.homeSpin = true;
+        this.home = HomeScene.create(this.node.scene, {
+            levels: SUCK_LEVELS.map((l) => ({ title: l.title, brief: l.brief })),
+            unlocked: this.settings.unlocked,
+            select: Math.min(this.settings.unlocked - 1, SUCK_LEVELS.length - 1),
+            sound: this.settings.sound,
+            haptic: this.settings.haptic,
+            onStart: (index) => this.enterLevel(index),
+            onToggleSound: (on) => {
+                Sfx.enabled = on;
+                this.settings.sound = on;
+                saveSettings(this.settings);
+            },
+            onToggleHaptic: (on) => {
+                setHapticsEnabled(on);
+                this.settings.haptic = on;
+                saveSettings(this.settings);
+            },
+        });
+    }
+
+    /** 首页岛面上的静态零件：让“吸金属”这件事在一眼之内可读，不然首页就是一块空草地。 */
+    private decorateHome(): void {
+        const island = this.islandRoot;
+        const lib = this.lib;
+        if (!island || !lib || this.homeDecor) return;
+        const host = new Node('首页装饰');
+        host.layer = Layers.Enum.DEFAULT;
+        host.setParent(island);
+        this.homeDecor = host;
+        const G = GRASS_TOP_Y;
+        const list: SuckItemDef[] = [
+            { id: 'hd-0', kind: 'gear', mass: 1.8, pos: [-1.55, G + 0.10, 0.95], size: [0.72, 0.16, 0.72], yaw: 18 },
+            { id: 'hd-1', kind: 'gear', mass: 1.8, pos: [1.85, G + 0.10, 0.35], size: [0.72, 0.16, 0.72], yaw: -46 },
+            { id: 'hd-2', kind: 'gear', mass: 1.8, pos: [0.35, G + 0.10, 1.95], size: [0.72, 0.16, 0.72], yaw: 72 },
+            { id: 'hd-3', kind: 'panel', mass: 6, pos: [-0.55, G + 0.10, 1.55], size: [0.68, 0.08, 0.48], color: 'teal', yaw: -12 },
+            { id: 'hd-4', kind: 'panel', mass: 6, pos: [1.25, G + 0.10, 1.55], size: [0.68, 0.08, 0.48], color: 'coral', yaw: 24 },
+            { id: 'hd-5', kind: 'base', mass: 90, pos: [-2.1, G + 0.29, -0.55], size: [1.0, 0.48, 1.0] },
+            { id: 'hd-6', kind: 'screw', mass: 0.35, pos: [0.55, G + 0.18, 0.55], size: [0.30, 0.32, 0.30], yaw: 12 },
+            { id: 'hd-7', kind: 'screw', mass: 0.35, pos: [-1.05, G + 0.18, 1.95], size: [0.30, 0.32, 0.30], yaw: 66 },
+            { id: 'hd-8', kind: 'screw', mass: 0.35, pos: [2.15, G + 0.18, 1.35], size: [0.30, 0.32, 0.30], yaw: 40 },
+            { id: 'hd-9', kind: 'screw', mass: 0.35, pos: [-2.35, G + 0.18, 1.15], size: [0.30, 0.32, 0.30], yaw: 84 },
+        ];
+        for (const def of list) {
+            const n = new Node(`装饰-${def.id}`);
+            n.layer = Layers.Enum.DEFAULT;
+            n.setParent(host);
+            n.setPosition(def.pos[0], def.pos[1], def.pos[2]);
+            if (def.yaw) n.setRotationFromEuler(0, def.yaw, 0);
+            attachItemVisual(n, def, lib);
+        }
+    }
+
+    /** 从首页进入某一关：销毁首页，建 HUD 与关卡内容。 */
+    private enterLevel(index: number): void {
+        const level = SUCK_LEVELS[index];
+        if (!level) return;
+        this.homeSpin = false;
+        this.home?.dispose();
+        this.home = null;
+        this.homeDecor?.destroy();
+        this.homeDecor = null;
+        this.levelIndex = index;
+        this.hud?.hideResult();
+        this.hud?.node.destroy();
+        this.hud = HudController.create(this.node.scene, {
+            onTapConnection: () => {},
+            onUndo: () => {},
+            onReset: () => this.restartSuck(),
+            onToggleMode: () => {},
+            onNextLevel: () => this.restartSuck(),
+        });
+        this.hud.setFlowMode();
+        this.setupCamera('suck');
+        this.mountSuckScene(level);
+        this.exposeDebug();
+    }
+
+    /** 通关（拿到至少一星）后解锁下一关，写进本地存档。 */
+    private unlockAfterClear(stars: number): void {
+        if (stars <= 0) return;
+        const next = Math.min(SUCK_LEVELS.length, this.levelIndex + 2);
+        if (next > this.settings.unlocked) {
+            this.settings.unlocked = next;
+            saveSettings(this.settings);
+        }
+    }
+
+    private exposeDebug(): void {
         (globalThis as unknown as { __magnetic: unknown }).__magnetic = {
             controller: this.controller,
             bootstrap: this,
-            camera: this.node.scene.getChildByName('Main Camera')?.getComponent(Camera) ?? null,
-            views: this.views,
-            markers: this.markers,
-            // 调试：按物理像素坐标查询命中结果，用于排查“点了没反应”
-            pickAt: (x: number, y: number) => {
-                const picked = (this.router as unknown as { pick: (x: number, y: number) => { target: { id: string } | null; kind: string } }).pick(x, y);
-                return picked.target ? { id: picked.target.id, kind: picked.kind } : { id: null, kind: picked.kind };
-            },
-            lastTouch: () => this.router?.debugLast ?? null,
+            camera: this.camera,
+            suck: () => this.suck,
+            state: () => this.suck?.debugState() ?? null,
+            move: (x: number, z: number) => this.suck?.debugMove(x, z),
+            vacuum: () => this.suck?.debugVacuum() ?? 0,
+            sink: () => this.suck?.debugSink(),
+            restart: () => this.restartSuck(),
+            setLevel: (i: number) => { this.levelIndex = i; this.restartSuck(); },
+            home: () => this.showHome(),
+            enter: (i: number) => this.enterLevel(i),
+            settings: () => this.settings,
         };
     }
 
@@ -263,7 +358,10 @@ export class GameBootstrap extends Component {
             goal: (t) => this.hud?.setGoal(t),
             progress: (t) => this.hud?.setProgress(t),
             hint: (t) => this.hud?.setHint(t),
-            result: (title, body) => this.hud?.showResult(title, body, false),
+            result: (title, body, stars) => {
+                this.hud?.showResult(title, body, false);
+                this.unlockAfterClear(stars);
+            },
         }, this.sfx ?? undefined, this.islandRoot);
     }
 
@@ -331,6 +429,7 @@ export class GameBootstrap extends Component {
 
     update(dt: number): void {
         if (!this.ready) return;
+        if (this.homeSpin) this.rig?.spin(dt, 3.2);
         if (this.introTime > 0) {            // 失控演出：风叶忽快忽慢、时而倒转；结束后恢复匀速
             this.introTime -= dt;
             const t = this.introTime;
@@ -513,7 +612,31 @@ export class GameBootstrap extends Component {
         skyMr.mesh = utils.createMesh(primitives.sphere(90, { segments: 32 }));
         skyMr.material = skyMat;
         sky.setScale(-1, -1, -1);
-        void lib;
+        this.buildCloudSea(lib);
+    }
+
+    /** 岛下的云海：一层扁球云团。没有它，浮岛只是悬在纯色天空里，浮空感立不住。 */
+    private buildCloudSea(lib: MaterialLibrary): void {
+        const host = new Node('云海');
+        host.layer = Layers.Enum.DEFAULT;
+        host.setParent(this.node.scene);
+        // 偏冷的白，别用纯白：纯白在暖阳下会读成塑料球
+        const mat = lib.flat([0.918, 0.938, 0.972, 1]);
+        // 云只铺在岛下方一段距离，压得很扁（0.26），并且越靠外越低越低
+        const puffs: Array<[number, number, number, number]> = [
+            [-0.4, -5.0, 0.2, 2.1], [2.6, -5.4, 1.7, 1.7], [-3.0, -5.6, 1.1, 1.6],
+            [1.4, -6.1, -2.2, 2.2], [-1.8, -6.4, -3.0, 1.9], [4.6, -5.9, -0.6, 1.4],
+            [-4.8, -6.2, -1.4, 1.5], [0.6, -7.2, -0.8, 2.6], [-3.4, -7.8, 3.4, 1.8],
+            [3.8, -8.0, -3.4, 2.0], [6.0, -6.6, 2.4, 1.3], [-6.2, -7.0, 2.0, 1.4],
+        ];
+        for (const [x, y, z, r] of puffs) {
+            const n = new Node('云团');
+            n.layer = Layers.Enum.DEFAULT;
+            n.setParent(host);
+            n.setPosition(x, y, z);
+            n.setScale(r, r * 0.26, r);
+            attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 14 })), mat, false);
+        }
     }
 
     // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------
@@ -676,16 +799,24 @@ export class GameBootstrap extends Component {
 
     // ---------- 相机与输入 ----------
 
-    private setupCamera(mode: 'legacy' | 'suck' = 'legacy'): void {
+    private setupCamera(mode: 'legacy' | 'suck' | 'home' = 'legacy'): void {
         const cameraNode = this.node.scene.getChildByName('Main Camera');
         if (!cameraNode) throw new Error('场景缺少 Main Camera 节点');
         const camera = cameraNode.getComponent(Camera);
         this.camera = camera;
-        const rig = this.node.addComponent(CameraRig);
+        // 相机是常驻的：首页进关卡只改取景，不重建 Rig（重建会丢 yaw 并向场景重复挂组件）
+        let rig = this.rig;
+        if (!rig) {
+            rig = this.node.addComponent(CameraRig);
+            this.rig = rig;
+        }
         rig.bind(cameraNode, camera);
         // 构图按设计稿：岛体落在画面下 1/3，塔身占据中上部，上方留白给天空
         // 取景：叶轮顶端落在顶部文字下方，岛底落在提示文字上方，断桥一行不被按钮遮挡
-        if (mode === 'suck') {
+        if (mode === 'home') {
+            // 首页把岛压到画面下半部当背景，上方留给标题
+            rig.focus(new Vec3(0, 4.2, 0), ISLAND_RADIUS + 1.6, ISLAND_RADIUS + 1.6, 2.2);
+        } else if (mode === 'suck') {
             // 吞噬玩法没有高塔要装：焦点压在岛面上，岛占满画面中段
             rig.focus(new Vec3(0, 0.45, 0), ISLAND_RADIUS + 0.25, ISLAND_RADIUS + 0.05, 1.0);
         } else {

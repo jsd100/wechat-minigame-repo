@@ -19,7 +19,7 @@ export interface SuckHud {
     goal(text: string): void;
     progress(text: string): void;
     hint(text: string): void;
-    result(title: string, body: string): void;
+    result(title: string, body: string, stars: number): void;
 }
 
 @ccclass('SuckScene')
@@ -386,6 +386,7 @@ export class SuckScene extends Component {
         this.hud?.result(
             stars > 0 ? '岛吸空了' : '时间到了',
             `吸附 ${Math.round(ratio * 100)}% · 磁力 ${this.level_} 级 · 用时 ${sec} 秒 · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`,
+            stars,
         );
     }
 

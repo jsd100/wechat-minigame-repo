@@ -6,7 +6,7 @@ const {
     MAGNET_TIERS, canSuck, comboRadiusBonus, effRadius, isBlocked, rankLabel,
     starsFor, tierForMass, totalSuckableMass,
 } = require(join(root, 'core/suck-rules.js'));
-const { suck1, suck2, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
+const { suck1, suck2, suck3, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
 
 test('磁力等级：累计质量跨过阈值就升级，满级封顶', () => {
     assert.equal(tierForMass(0).level, 1);
@@ -58,8 +58,8 @@ test('星级：按占比给 0–3 星', () => {
     assert.equal(rankLabel(3), '吸空整岛');
 });
 
-test('关卡数据：两关合法，总质量够升到满级', () => {
-    assert.equal(SUCK_LEVELS.length, 2);
+test('关卡数据：三关合法，总质量够升到满级', () => {
+    assert.equal(SUCK_LEVELS.length, 3);
     for (const lv of SUCK_LEVELS) {
         assert.ok(lv.duration > 0);
         assert.ok(lv.items.length > 20);
@@ -74,6 +74,15 @@ test('第一关：开局脚下就有能吸的东西，不会卡住', () => {
     const near = suck1.items.filter((i) => !i.fixed && Math.hypot(i.pos[0], i.pos[2]) < effRadius(1, 0));
     const easy = near.filter((i) => i.mass <= 1.0);
     assert.ok(easy.length >= 4, `开局半径内只有 ${easy.length} 件 1 级可吸物`);
+});
+
+test('第三关：岩柱固定不可吸，且不计入可吸总质量', () => {
+    const rocks = suck3.items.filter((i) => i.kind === 'rock');
+    assert.ok(rocks.length >= 3, '第 3 关缺少岩障');
+    for (const r of rocks) assert.equal(r.fixed, true, `${r.id} 应该吸不动`);
+    const fixedMass = rocks.reduce((n, r) => n + r.mass, 0);
+    assert.equal(fixedMass, 0, '固定岩石不应贡献质量');
+    assert.ok(totalSuckableMass(suck3) > totalSuckableMass(suck2) * 0.8);
 });
 
 test('第二关：塔腿是支撑，腿没拆完塔身不可吸', () => {
