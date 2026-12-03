@@ -37,8 +37,14 @@ export interface SuckLevelDef {
     starRatio: [number, number, number];
     /** 该组失去支撑时整体倾倒（塔）。 */
     collapseGroup?: string;
-    /** 明确的承重件：这些全被吸走才触发倾倒。不填则取该组里没有 supportBy 的成员。 */
+    /** 明确的承重件：这些死到一定数量就触发倾倒。不填则取该组里没有 supportBy 的成员。 */
     collapseRoots?: string[];
+    /** collapseRoots 里死到几根就倒；默认全死。第 4 关是 4 根死 3 根。 */
+    collapseThreshold?: number;
+    /** 矿口位置：平台倒向它就算砸住，倒向另一侧就露出来。 */
+    pit?: [number, number];
+    /** 矿口里被平台压着的件：平台倒了、且倒向另一侧，这些件才开放。 */
+    pitItems?: string[];
     /** 累计吸到该比例，岛开始下沉。 */
     sinkRatio: number;
     /** 整岛自转角速度（弧度/秒），0 为不转。 */

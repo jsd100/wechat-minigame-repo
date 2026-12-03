@@ -207,4 +207,82 @@ export const suck3: SuckLevelDef = {
     sinkRatio: 0.76,
 };
 
-export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2, suck3];
+
+// ---------- 岛 D · 两层（第 4 关，选柱子） ----------
+
+// 平台偏到岛的一侧：盖在正中会把磁核一起盖住，玩家看不到自己在哪
+const DECK_X = 1.05;
+const DECK_Z = 0.15;
+const PIT: [number, number] = [1.62, 0.15];
+
+const PLINTH_IDS = ['plinth-0', 'plinth-1', 'plinth-2', 'plinth-3'];
+
+/** 四块垫墩撑着一块大平台。平台底下压着矿口，拆到只剩一块，平台就往反方向倒。 */
+const plinthItems: SuckItemDef[] = PLINTH_IDS.map((id, i) => {
+    const a = (i / 4) * Math.PI * 2; // 正东 / 正北 / 正西 / 正南：留哪根就是选哪边
+    return {
+        id,
+        kind: 'panel',
+        mass: 9,
+        pos: [DECK_X + Math.cos(a) * 0.8, G + 0.26, DECK_Z + Math.sin(a) * 0.8],
+        size: [0.46, 0.34, 0.46],
+        color: 'cream',
+        yaw: (a * 180) / Math.PI,
+        group: 'deck',
+    };
+});
+
+const pitIds = ['pit-0', 'pit-1', 'pit-2', 'pit-3', 'pit-4', 'pit-5', 'pit-6', 'pit-7'];
+
+/** 矿口：平台正下方的矿石，平台不倒就吸不动。 */
+const pitItems: SuckItemDef[] = pitIds.map((id, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    const r = i < 3 ? 0.15 : 0.4;
+    const heavy = i < 3;
+    return {
+        id,
+        kind: heavy ? 'panel' : 'gear',
+        mass: heavy ? 5 : 3,
+        pos: [PIT[0] + Math.cos(a) * r, G + 0.10, PIT[1] + Math.sin(a) * r],
+        size: heavy ? [0.34, 0.10, 0.34] : [0.30, 0.12, 0.30],
+        color: heavy ? 'coral' : 'teal',
+        yaw: (a * 180) / Math.PI,
+        supportBy: ['deck-0'],
+    };
+});
+
+const deckItem: SuckItemDef = {
+    id: 'deck-0', kind: 'panel', mass: 22,
+    pos: [DECK_X, G + 1.02, DECK_Z], size: [1.9, 0.16, 1.9],
+    color: 'teal', yaw: 6,
+    supportBy: PLINTH_IDS, group: 'deck',
+};
+
+const islandDItems: SuckItemDef[] = [
+    ...plinthItems,
+    deckItem,
+    ...pitItems,
+    ...scatter(41, 's', { kind: 'screw', count: 40, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.55, rMax: 2.9, avoid: (x, z) => Math.hypot(x - DECK_X, z - DECK_Z) < 1.5 }),
+    ...scatter(42, 'g', { kind: 'gear', count: 10, mass: 1.8, size: [0.72, 0.16, 0.72], rMin: 1.75, rMax: 2.9, avoid: (x, z) => Math.hypot(x - DECK_X, z - DECK_Z) < 1.55 }),
+    ...scatter(43, 'p', { kind: 'panel', count: 6, mass: 6, size: [0.68, 0.08, 0.48], rMin: 1.7, rMax: 2.95, color: ['cream', 'teal', 'coral'] }),
+    ...scatter(44, 'b', { kind: 'beam', count: 3, mass: 18, size: [1.0, 0.28, 0.18], rMin: 2.0, rMax: 2.95 }),
+    { id: 'base-d', kind: 'base', mass: 108, pos: [-2.1, G + 0.29, 1.5], size: [1.0, 0.48, 1.0] },
+];
+
+export const suck4: SuckLevelDef = {
+    id: 'suck-4',
+    title: '选柱子',
+    brief: '平台底下压着矿口：留哪根墩子，决定它往哪边倒',
+    duration: 120,
+    islandRadius: 3.2,
+    items: islandDItems,
+    starRatio: [0.55, 0.68, 0.85],
+    collapseGroup: 'deck',
+    collapseRoots: PLINTH_IDS,
+    collapseThreshold: 3,
+    pit: PIT,
+    pitItems: pitIds,
+    sinkRatio: 0.82,
+};
+
+export const SUCK_LEVELS: SuckLevelDef[] = [suck1, suck2, suck3, suck4];

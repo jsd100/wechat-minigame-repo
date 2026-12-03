@@ -6,7 +6,7 @@ const {
     MAGNET_TIERS, canReach, canSuck, comboRadiusBonus, effRadius, isBlocked, liftHeight, rankLabel,
     starsFor, tierForMass, totalSuckableMass,
 } = require(join(root, 'core/suck-rules.js'));
-const { suck1, suck2, suck3, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
+const { suck1, suck2, suck3, suck4, SUCK_LEVELS } = require(join(root, 'levels/suck-levels.js'));
 
 test('磁力等级：累计质量跨过阈值就升级，满级封顶', () => {
     assert.equal(tierForMass(0).level, 1);
@@ -59,7 +59,7 @@ test('星级：按占比给 0–3 星', () => {
 });
 
 test('关卡数据：三关合法，总质量够升到满级', () => {
-    assert.equal(SUCK_LEVELS.length, 3);
+    assert.equal(SUCK_LEVELS.length, 4);
     for (const lv of SUCK_LEVELS) {
         assert.ok(lv.duration > 0);
         assert.ok(lv.items.length > 20);
@@ -114,4 +114,25 @@ test('高度门槛：塔顶吸不到，塌落高度吸得到', () => {
     assert.equal(canReach(6, cap.pos[1], CORE), false);
     // 塌落后落到 y=0.30：任何等级都吸得到
     assert.equal(canReach(1, 0.30, CORE), true);
+});
+
+test('第四关：四根墩子拆三根就倒，倒向由留下的那根决定', () => {
+    const roots = suck4.collapseRoots;
+    assert.equal(roots.length, 4);
+    assert.equal(suck4.collapseThreshold, 3, '拆三根就该倒');
+    // 平台靠墩子撑着，墩子没拆完吸不动
+    const deck = suck4.items.find((i) => i.id === 'deck-0');
+    assert.ok(deck?.supportBy?.length === 4);
+    // 矿口件被平台压着
+    const pit = suck4.items.filter((i) => suck4.pitItems.includes(i.id));
+    assert.equal(pit.length, 8);
+    for (const p of pit) assert.deepEqual(p.supportBy, ['deck-0']);
+
+    // 四根墩子绕平台中心排布，东西两侧各一根：留哪根就是选倒向
+    const xs = suck4.items.filter((i) => roots.includes(i.id)).map((i) => i.pos[0]);
+    const zs = suck4.items.filter((i) => roots.includes(i.id)).map((i) => i.pos[2]);
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 1.4, '东西两侧都要有墩子');
+    assert.ok(Math.max(...zs) - Math.min(...zs) > 1.4, '南北两侧都要有墩子');
+    // 矿口在平台覆盖范围内
+    assert.ok(Math.abs(suck4.pit[0] - deck.pos[0]) < 1.2 && Math.abs(suck4.pit[1] - deck.pos[2]) < 1.2);
 });

@@ -50,6 +50,10 @@ export class SuckScene extends Component {
     private lastPulse = 0;
     /** 塌落慢镜剩余时间：结构砸下来的 0.35 秒里世界变慢，让大场面被看清。 */
     private slowT = 0;
+    /** 矿口开放件：平台倒向另一侧后，这些被压着的件才吸得动。 */
+    private readonly exposed = new Set<string>();
+    /** 最后一个被吸走的承重件位置：全死时才需要它来判断倒向。 */
+    private lastRootDead: { x: number; z: number } | null = null;
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
@@ -97,6 +101,9 @@ export class SuckScene extends Component {
         this.cleared = false;
         this.hudT = 0;
         this.lastPulse = 0;
+        this.slowT = 0;
+        this.exposed.clear();
+        this.lastRootDead = null;
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
         // 可吸物挂在岛体下：岛下沉时物件跟着掉，磁核留在原地把零件往上拽
@@ -152,12 +159,14 @@ export class SuckScene extends Component {
         if (this.collapsed || !this.level.collapseGroup) return;
         const g = this.level.collapseGroup;
         const roots = this.level.collapseRoots;
+        const aliveRoots: SuckItemView[] = [];
         if (roots?.length) {
-            // 明确指定承重件：它们全被吸走才倒（锁扣→腿可以是两层依赖）
             for (const id of roots) {
-                const root = this.items.find((x) => x.def.id === id);
-                if (!root || root.alive) return;
+                const r = this.items.find((x) => x.def.id === id);
+                if (r?.alive) aliveRoots.push(r);
             }
+            const needDead = this.level.collapseThreshold ?? roots.length;
+            if (roots.length - aliveRoots.length < needDead) return;
         } else {
             let hasRoot = false;
             for (const it of this.items) {
@@ -171,6 +180,7 @@ export class SuckScene extends Component {
         this.collapsed = true;
         this.slowT = 0.35;
         this.node.getComponent(CameraRig)?.shake(0.045);
+
         const falling: SuckItemView[] = [];
         let cx = 0;
         let cz = 0;
@@ -183,16 +193,50 @@ export class SuckScene extends Component {
         if (falling.length === 0) return;
         cx /= falling.length;
         cz /= falling.length;
-        // 按扇区朝四面炸开：单靠“离质心方向”会让整座塔倒在同一个点上
-        for (let i = 0; i < falling.length; i += 1) {
-            const ang = (Math.PI * 2 * i) / falling.length + 0.55;
-            falling[i].tumble(Math.cos(ang), Math.sin(ang));
+
+        // 倒向“失去支撑的那一侧”：从还立着的墩子指向塌落体质心；全拆光了就用最后倒下的那根
+        let dx = 0;
+        let dz = 0;
+        if (aliveRoots.length > 0) {
+            const p = aliveRoots[0].def.pos;
+            dx = cx - p[0];
+            dz = cz - p[2];
+        } else if (this.lastRootDead) {
+            dx = this.lastRootDead.x - cx;
+            dz = this.lastRootDead.z - cz;
         }
-        void cx; void cz;
+        const len = Math.hypot(dx, dz) || 1;
+        dx /= len;
+        dz /= len;
+
+        // 一件（平台）就朝决定的方向倒；多件按 ±40° 扇开，避免全堆在一点
+        for (let i = 0; i < falling.length; i += 1) {
+            const spread = falling.length === 1 ? 0 : ((i / (falling.length - 1)) - 0.5) * 1.4;
+            const c = Math.cos(spread);
+            const sn = Math.sin(spread);
+            falling[i].tumble(dx * c - dz * sn, dx * sn + dz * c);
+        }
+
+        // 矿口：平台砸向它就被压住，倒向另一侧就把矿口让出来
+        const pit = this.level.pit;
+        if (pit && this.level.pitItems?.length) {
+            const px = pit[0] - cx;
+            const pz = pit[1] - cz;
+            const plen = Math.hypot(px, pz) || 1;
+            const dot = (dx * px + dz * pz) / plen;
+            if (dot > 0.35) {
+                this.hud?.hint('平台砸在矿口上，先把它吸走');
+            } else {
+                for (const id of this.level.pitItems) this.exposed.add(id);
+                this.hud?.hint('矿口露出来了');
+            }
+        } else {
+            this.hud?.hint('塔失去支撑，整座塌了');
+        }
+
         this.sfx?.play('clank', 1.0);
         this.core?.pulse(0.4);
         lightHaptic();
-        this.hud?.hint('塔失去支撑，整座塌了');
     }
 
     /** 吸到阈值：整岛倾斜着沉进云海，剩下的零件被磁核从下坠的岛上拽走。 */
@@ -316,7 +360,7 @@ export class SuckScene extends Component {
             if (!it.alive) continue;
             if (it.def.fixed) continue;
             if (it.state === 'idle') {
-                if (isBlocked(it.def, remaining)) continue;
+                if (isBlocked(it.def, remaining) && !this.exposed.has(it.def.id)) continue;
                 const p = it.pos;
                 const dist = Math.hypot(p.x - cx, p.z - cz);
                 if (dist > radius) continue;
@@ -336,6 +380,9 @@ export class SuckScene extends Component {
                 this.combo += 1;
                 this.comboT = 2.0;
                 this.spawnScar(it);
+                if (this.level.collapseRoots?.includes(it.def.id)) {
+                    this.lastRootDead = { x: it.def.pos[0], z: it.def.pos[2] };
+                }
                 this.sfx?.play(it.mass >= 4 ? 'clank' : 'tick', it.mass >= 4 ? 0.55 : 0.4);
             }
         }
