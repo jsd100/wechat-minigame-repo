@@ -21,9 +21,9 @@ REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 PREVIEW_DIR = os.path.join(REPO_ROOT, "docs", "superpowers", "specs", "assets", "magnetic-island", "asset-previews")
 
 VARIANTS = {
-    "cream": kit.PALETTE["creamGold"],
-    "teal": kit.PALETTE["tealLit"],
-    "coral": kit.PALETTE["coral"],
+    "cream": "#D2A05A",
+    "teal": "#55BEB5",
+    "coral": "#D96B57",
 }
 P = kit.PALETTE
 W, H, L = 0.52, 0.42, 0.52
@@ -44,7 +44,7 @@ def add_box(name, size, loc, color, bevel=0.0):
 def build_box(body_color: str, name: str):
     parts = []
     parts.append(add_box(f"{name}-body", (W, L, H), (0.0, 0.0, H / 2), body_color, bevel=0.030))
-    parts.append(add_box(f"{name}-lid", (W + 0.045, L + 0.045, 0.055), (0.0, 0.0, H + 0.022), P["brassGold"], bevel=0.012))
+    parts.append(add_box(f"{name}-lid", (W + 0.045, L + 0.045, 0.055), (0.0, 0.0, H + 0.022), "#D9A24A", bevel=0.012))
     # 四条竖包角。
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -52,16 +52,16 @@ def build_box(body_color: str, name: str):
                 f"{name}-corner-{sx}-{sy}",
                 (0.055, 0.055, H * 0.94),
                 (sx * (W / 2 - 0.012), sy * (L / 2 - 0.012), H / 2),
-                P["woodBrown"],
+                "#7A4E26",
             ))
     # 上下两道横箍。
     for z in (0.075, H - 0.075):
         for sy in (-1, 1):
-            parts.append(add_box(f"{name}-band-y-{sy}-{z}", (W + 0.01, 0.040, 0.050), (0.0, sy * (L / 2 + 0.005), z), P["woodBrown"]))
+            parts.append(add_box(f"{name}-band-y-{sy}-{z}", (W + 0.01, 0.040, 0.050), (0.0, sy * (L / 2 + 0.005), z), "#7A4E26"))
         for sx in (-1, 1):
-            parts.append(add_box(f"{name}-band-x-{sx}-{z}", (0.040, L + 0.01, 0.050), (sx * (W / 2 + 0.005), 0.0, z), P["woodBrown"]))
+            parts.append(add_box(f"{name}-band-x-{sx}-{z}", (0.040, L + 0.01, 0.050), (sx * (W / 2 + 0.005), 0.0, z), "#7A4E26"))
     # 正面小铭牌，读成“可吸件”而不是纯色方块。
-    parts.append(add_box(f"{name}-plate", (0.18, 0.018, 0.10), (0.0, -L / 2 - 0.014, H * 0.52), P["creamGold"]))
+    parts.append(add_box(f"{name}-plate", (0.18, 0.018, 0.10), (0.0, -L / 2 - 0.014, H * 0.52), "#EFE0BE"))
     obj = kit.join_objects(parts, name)
     kit.shade_flat(obj)
     kit.bake_ao(obj, samples=32, distance=0.25)

@@ -13,6 +13,8 @@ export interface DioramaMaterialOptions {
     transparent?: boolean;
     /** 跳过光照，只输出主色（天空、云、发光）。 */
     unlit?: boolean;
+    /** 云专用：保留面，但把明暗压到粉白之间。 */
+    cloud?: boolean;
     /** 主色 alpha；透明材质用。 */
     alpha?: number;
     /** 需要独占材质时传唯一 key（例如可高亮的零件）。 */
@@ -30,10 +32,10 @@ export interface DioramaMaterialLibrary {
     fog(material: Material): Material;
 }
 
-const SHADE_TINT = '#6E8F8C';
+const SHADE_TINT = '#6F6350';
 const LIGHT_TINT = '#FFF1D6';
-const AMBIENT_SKY = '#BFE3E6';
-const AMBIENT_GROUND = '#E8D9B8';
+const AMBIENT_SKY = '#C9DCD8';
+const AMBIENT_GROUND = '#D8C8AC';
 const FOG_START = 28;
 const FOG_END = 75;
 
@@ -68,6 +70,7 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
         const defines: Record<string, boolean> = {};
         if (options.vertexColor) defines.USE_VERTEX_COLOR = true;
         if (options.unlit) defines.USE_UNLIT = true;
+        if (options.cloud) defines.USE_CLOUD = true;
         const m = new Material();
         m.initialize({
             effectAsset: effect,
@@ -96,11 +99,11 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
 
     return {
         lit: (colorHex, options = {}) => {
-            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.alpha ?? 1}`;
+            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.alpha ?? 1}`;
             const key = options.cacheKey ? `${base}:${options.cacheKey}` : base;
             return memo(key, () => make(colorHex, options));
         },
-        litLinear: (color, options = {}) => memo(`lin:${color.join(',')}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${color[3]}`, () => makeRaw(color, options)),
+        litLinear: (color, options = {}) => memo(`lin:${color.join(',')}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${color[3]}`, () => makeRaw(color, options)),
         hero: () => memo('hero', () => make('#FFFFFF', { vertexColor: true, ao: true })),
         sky: () => memo('sky', () => make(VISUAL_PALETTE.skyTop, { unlit: true, ao: false })),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => make('#FFFFFF', { transparent: true, unlit: true, ao: false, alpha })),

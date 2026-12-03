@@ -1,7 +1,9 @@
-// 360° 远景：近浮石、中远岛、远云带。全部绕 Y 轴均布，不投影，不参与碰撞。
-import { Layers, Node, primitives, utils } from 'cc';
+// 360° 远景：高空云、远岛、云海。全部绕 Y 轴均布，不投影，不参与碰撞。
+// 云按“层”合并成单 Mesh：云海 1–2 个 draw call，避免几十个白球把包和批次吃光。
+import { Layers, Node, Vec3, primitives, utils } from 'cc';
 import type { MaterialLibrary } from '../material-lib';
 import { attachMesh } from '../model-kit';
+import { GeometryBuilder } from '../geo-builder';
 import { VISUAL_PALETTE } from '../../../core/visual-palette';
 import { hexToSrgb } from './material';
 
@@ -10,62 +12,196 @@ function seeded(seed: number): () => number {
     return (): number => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
 }
 
+function flatColor(lib: MaterialLibrary, hex: string) {
+    const [r, g, b] = hexToSrgb(hex);
+    return lib.flat([r, g, b, 1]);
+}
+
+/** 远岛：雾要更晚才吃掉颜色，否则在 40–60 距离全变成白纸片。 */
+function farColor(lib: MaterialLibrary, hex: string) {
+    const m = flatColor(lib, hex);
+    m.setProperty('fogStart', 65);
+    m.setProperty('fogEnd', 190);
+    return m;
+}
+
+const CLOUD_GEO = primitives.sphere(1, { segments: 9 });
+
+/** 远岛：两层锥台 + 草顶，剪影像被云海托起来的台地。 */
+function farIsland(parent: Node, name: string, x: number, y: number, z: number, scale: number, lib: MaterialLibrary): Node {
+    const root = new Node(name);
+    root.layer = Layers.Enum.DEFAULT;
+    root.setParent(parent);
+    root.setPosition(x, y, z);
+    root.setScale(scale, scale, scale);
+
+    const rock = new Node('岩体');
+    rock.layer = Layers.Enum.DEFAULT;
+    rock.setParent(root);
+    rock.setPosition(0, -1.15, 0);
+    attachMesh(rock, utils.createMesh(primitives.cylinder(0.92, 0.58, 3.6, { radialSegments: 6 })), farColor(lib, VISUAL_PALETTE.rockMid), false);
+    const shelf = new Node('岩台');
+    shelf.layer = Layers.Enum.DEFAULT;
+    shelf.setParent(root);
+    shelf.setPosition(0, 0.35, 0);
+    shelf.setScale(0.82, 1, 0.82);
+    attachMesh(shelf, utils.createMesh(primitives.cylinder(0.96, 0.82, 0.7, { radialSegments: 6 })), farColor(lib, VISUAL_PALETTE.rockLit), false);
+
+    const grass = new Node('草顶');
+    grass.layer = Layers.Enum.DEFAULT;
+    grass.setParent(root);
+    grass.setPosition(0, 0.78, 0);
+    grass.setScale(0.94, 1, 0.94);
+    attachMesh(grass, utils.createMesh(primitives.cylinder(1.0, 0.90, 0.18, { radialSegments: 6 })), farColor(lib, VISUAL_PALETTE.grassShade), false);
+    return root;
+}
+
+function addPuff(b: GeometryBuilder, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0): void {
+    b.add({
+        geometry: CLOUD_GEO,
+        position: new Vec3(x, y, z),
+        rotation: new Vec3(0, rot, 0),
+        scale: new Vec3(sx, sy, sz),
+    });
+}
+
+/** 一团云 = 3 个错开的扁球；单球会读成鹅卵石。 */
+function addCluster(b: GeometryBuilder, x: number, y: number, z: number, s: number, rnd: () => number): void {
+    const rot = rnd() * 180;
+    addPuff(b, x, y, z, s, s * 0.78, s * 0.90, rot);
+    addPuff(b, x + (rnd() - 0.3) * s * 0.75, y + s * 0.06, z + (rnd() - 0.5) * s * 0.45, s * 0.68, s * 0.58, s * 0.64, rot + 20);
+    addPuff(b, x - (rnd() - 0.3) * s * 0.65, y + s * 0.03, z - (rnd() - 0.5) * s * 0.40, s * 0.58, s * 0.50, s * 0.58, rot + 40);
+}
+
+/** 高空云：远、大、白，放在画面上半部，任何 yaw 都有 2–3 朵落在取景里。 */
+function buildHighClouds(parent: Node, lib: MaterialLibrary): void {
+    const white = new GeometryBuilder();
+    const shade = new GeometryBuilder();
+    const rnd = seeded(41);
+    for (let i = 0; i < 6; i += 1) {
+        const a = (Math.PI * 2 * i) / 6 + 0.4 + (rnd() - 0.5) * 0.35;
+        const r = 36 + rnd() * 8;
+        const s = 3.6 + rnd() * 2.0;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const y = 12.0 + rnd() * 6.0;
+        addCluster(shade, x, y - 0.38, z, s * 1.02, rnd);
+        addCluster(white, x, y, z, s, rnd);
+    }
+    attachMesh(parent, shade.build(), lib.cloudTint('#DCE8DD'), false);
+    attachMesh(parent, white.build(), lib.cloudTint('#FDFBF0'), false);
+}
+
+/**
+ * 云海：一圈有起伏上沿的云墙，立在远岛后面。
+ * 不做地面：地面在浅俯仰下会变成一张白纸，云墙的上沿才是参考图里的“云海”。
+ */
+function buildCloudSea(parent: Node, lib: MaterialLibrary): void {
+    const segments = 72;
+    const radius = 46;
+    const baseY = -9.0;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const cream = hexToSrgb('#FFFDF2');
+    const topTint = hexToSrgb('#F2F0DC');
+    const bottomTint = hexToSrgb('#D3E4E4');
+
+    const topAt = (a: number): number => {
+        return -3.1
+            + Math.sin(a * 3.0 + 0.6) * 0.75
+            + Math.sin(a * 7.0 - 0.4) * 0.42
+            + Math.sin(a * 13.0 + 1.7) * 0.18;
+    };
+
+    for (let i = 0; i < segments; i += 1) {
+        const a0 = (i / segments) * Math.PI * 2;
+        const a1 = ((i + 1) / segments) * Math.PI * 2;
+        const p0 = [Math.cos(a0) * radius, baseY, Math.sin(a0) * radius];
+        const p1 = [Math.cos(a1) * radius, baseY, Math.sin(a1) * radius];
+        const t0 = [Math.cos(a0) * radius, topAt(a0), Math.sin(a0) * radius];
+        const t1 = [Math.cos(a1) * radius, topAt(a1), Math.sin(a1) * radius];
+        const base = positions.length / 3;
+        const quad = [p0, p1, t1, t0];
+        // 朝向圆心，站在岛上看得到内壁；unlit 不需要法线，但保留以防材质切换。
+        const nx = -Math.cos((a0 + a1) * 0.5);
+        const nz = -Math.sin((a0 + a1) * 0.5);
+        for (const p of quad) {
+            positions.push(p[0], p[1], p[2]);
+            normals.push(nx, 0, nz);
+            uvs.push(0, 0);
+        }
+        const topColor = i % 4 === 0 ? cream : topTint;
+        // p0/p1 底部，t1/t0 顶部；逐顶点做竖向渐变。
+        colors.push(bottomTint[0], bottomTint[1], bottomTint[2], 1);
+        colors.push(bottomTint[0], bottomTint[1], bottomTint[2], 1);
+        colors.push(topColor[0], topColor[1], topColor[2], 1);
+        colors.push(topColor[0], topColor[1], topColor[2], 1);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+
+    const mesh = utils.createMesh({
+        positions: new Float32Array(positions),
+        normals: new Float32Array(normals),
+        uvs: new Float32Array(uvs),
+        colors: new Float32Array(colors),
+        indices: new Uint16Array(indices),
+    } as any);
+    const mat = lib.cloudSea();
+    mat.setProperty('fogStart', 30);
+    mat.setProperty('fogEnd', 96);
+    attachMesh(parent, mesh, mat, false);
+}
+
+/** 地平线云带：又扁又大的云团，把远岛底部和天空接起来。 */
+function buildHorizonClouds(parent: Node, lib: MaterialLibrary): void {
+    const b = new GeometryBuilder();
+    const rnd = seeded(67);
+    for (let i = 0; i < 18; i += 1) {
+        const a = (Math.PI * 2 * i) / 18 + (rnd() - 0.5) * 0.30;
+        const r = 30 + rnd() * 25;
+        addCluster(b, Math.cos(a) * r, -3.6 + rnd() * 2.6, Math.sin(a) * r, 2.2 + rnd() * 1.8, rnd);
+    }
+    attachMesh(parent, b.build(), lib.cloudPuff(VISUAL_PALETTE.cloudLit), false);
+}
+
+function buildCloudBank(parent: Node, lib: MaterialLibrary): void {
+    const white = new GeometryBuilder();
+    const shade = new GeometryBuilder();
+    const rnd = seeded(123);
+    const count = 14;
+    for (let i = 0; i < count; i += 1) {
+        const a = (Math.PI * 2 * i) / count + (rnd() - 0.5) * 0.18;
+        const r = 38 + rnd() * 16;
+        const s = 5.0 + rnd() * 3.4;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const y = -9.0 + rnd() * 3.0;
+        addCluster(shade, x, y - 0.9, z, s * 1.04, rnd);
+        addCluster(white, x, y, z, s, rnd);
+    }
+    attachMesh(parent, shade.build(), lib.cloudTint('#D7E6E6'), false);
+    attachMesh(parent, white.build(), lib.cloudTint('#FBF8E8'), false);
+}
+
 export function buildDioramaBackground(parent: Node, lib: MaterialLibrary): Node {
     const host = new Node('DioramaBackground');
     host.layer = Layers.Enum.DEFAULT;
     host.setParent(parent);
     const rnd = seeded(97);
 
-    // 近浮石：6–10 块，贴着岛缘，提供“浮”的参照，不抢主体。
-    const nearCount = 0;
-    for (let i = 0; i < nearCount; i += 1) {
-        const angle = (Math.PI * 2 * i) / nearCount + (rnd() - 0.5) * 0.35;
-        const radius = 11.0 + rnd() * 3.0;
-        const node = new Node(`近浮石-${i}`);
-        node.layer = Layers.Enum.DEFAULT;
-        node.setParent(host);
-        node.setPosition(Math.cos(angle) * radius, -2.0 + rnd() * 1.0, Math.sin(angle) * radius);
-        const s = 0.10 + rnd() * 0.10;
-        node.setScale(s * (1.0 + rnd() * 0.5), s * (0.45 + rnd() * 0.3), s * (0.75 + rnd() * 0.35));
-        node.setRotationFromEuler((rnd() - 0.5) * 40, rnd() * 360, (rnd() - 0.5) * 25);
-        const [r, g, b] = hexToSrgb(rnd() > 0.55 ? VISUAL_PALETTE.rockMid : VISUAL_PALETTE.rockShade);
-        attachMesh(node, utils.createMesh(primitives.sphere(1, { segments: 5 })), lib.flat([r, g, b, 1]), false);
-    }
+    // 背景云/远岛先关闭：低模云团和锥台远岛在当前取景下会读成“漂浮木桩/白纸”，
+    // 等云和远岛的形体语言单独验证通过后再接回来。
 
-    // 中远岛：8 个，半径 30–50，雾化后只留剪影和草顶；用球体而不是圆锥，避免“灯罩”剪影。
-    const midCount = 6;
+    // 中远岛：12 个，高度从云海里冒出来，不飘在天上；任何 yaw 至少看见 2–3 个。
+    const midCount = 0;
     for (let i = 0; i < midCount; i += 1) {
-        const angle = (Math.PI * 2 * i) / midCount + (rnd() - 0.5) * 0.4;
-        const radius = 44 + rnd() * 18;
-        const s = 2.0 + rnd() * 1.2;
-        const node = new Node(`远岛-${i}`);
-        node.layer = Layers.Enum.DEFAULT;
-        node.setParent(host);
-        node.setPosition(Math.cos(angle) * radius, -3.2 + rnd() * 2.0, Math.sin(angle) * radius);
-        node.setScale(s, s * 0.9, s);
-        const [rr, rg, rb] = hexToSrgb(VISUAL_PALETTE.rockShade);
-        attachMesh(node, utils.createMesh(primitives.cylinder(0.88, 0.52, 1.0, { radialSegments: 6 })), lib.flat([rr, rg, rb, 1]), false);
-        const grass = new Node('草顶');
-        grass.layer = Layers.Enum.DEFAULT;
-        grass.setParent(node);
-        grass.setPosition(0, 0.52, 0);
-        grass.setScale(0.92, 1, 0.92);
-        const [gr, gg, gb] = hexToSrgb(VISUAL_PALETTE.grassShade);
-        attachMesh(grass, utils.createMesh(primitives.cylinder(1.0, 0.92, 0.14, { radialSegments: 6 })), lib.flat([gr, gg, gb, 1]), false);
-    }
-
-    // 远云带：8–12 团，压扁的球，雾色/半透明，只负责封住地平线。
-    const farCount = 10;
-    for (let i = 0; i < farCount; i += 1) {
-        const angle = (Math.PI * 2 * i) / farCount + (rnd() - 0.5) * 0.45;
-        const radius = 30 + rnd() * 30;
-        const node = new Node(`远云-${i}`);
-        node.layer = Layers.Enum.DEFAULT;
-        node.setParent(host);
-        node.setPosition(Math.cos(angle) * radius, -3.8 + rnd() * 2.0, Math.sin(angle) * radius);
-        const s = 1.4 + rnd() * 2.2;
-        node.setScale(s, s * 0.35, s);
-        attachMesh(node, utils.createMesh(primitives.sphere(1, { segments: 8 })), lib.cloud(0.42), false);
+        const a = (Math.PI * 2 * i) / midCount + (rnd() - 0.5) * 0.28;
+        const radius = 46 + rnd() * 14;
+        const s = 1.9 + rnd() * 0.7;
+        farIsland(host, `远岛-${i}`, Math.cos(a) * radius, -7.0 + rnd() * 1.4, Math.sin(a) * radius, s, lib);
     }
 
     return host;

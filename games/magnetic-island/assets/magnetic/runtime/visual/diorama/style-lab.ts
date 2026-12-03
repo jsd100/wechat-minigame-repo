@@ -88,7 +88,7 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     if (towerNode) {
         towerNode.setParent(towerRoot);
         towerNode.setPosition(0, 0, 0);
-        towerNode.setScale(0.90, 0.90, 0.90);
+        towerNode.setScale(0.82, 0.82, 0.82);
         for (const renderer of towerNode.getComponentsInChildren(MeshRenderer)) {
             renderer.setMaterial(lib.hero(), 0);
         }
@@ -216,4 +216,35 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
         }
         shadowDisc(island, lib, x, z, 0.36 * scale, 0.36 * scale, 0.11);
     }
+
+    // 参考图前景的小水桶：青釉桶身 + 黄铜箍，给草面一个圆润的小体块。
+    const bucket = new GeometryBuilder();
+    bucket.add({ geometry: primitives.cylinder(0.17, 0.14, 0.26, { radialSegments: 12 }), position: v(0, 0.13, 0) });
+    const bucketNode = meshNode(island, '风格水桶', bucket.build(), lib.enamel([0.34, 0.72, 0.70, 1]));
+    bucketNode.setPosition(1.86, 0.185, 1.62);
+    bucketNode.setScale(1.25, 1.25, 1.25);
+    const bucketBands = new GeometryBuilder();
+    bucketBands.add({ geometry: primitives.cylinder(0.178, 0.178, 0.035, { radialSegments: 12 }), position: v(0, 0.24, 0) });
+    bucketBands.add({ geometry: primitives.cylinder(0.150, 0.150, 0.025, { radialSegments: 12 }), position: v(0, 0.045, 0) });
+    const bucketBandNode = meshNode(island, '风格水桶箍', bucketBands.build(), lib.brass(1));
+    bucketBandNode.setPosition(1.86, 0.185, 1.62);
+    bucketBandNode.setScale(1.25, 1.25, 1.25);
+    shadowDisc(island, lib, 1.86, 1.62, 0.26, 0.24, 0.12);
+
+    // 斜靠在塔边的青色搪瓷板：参考图左侧的“拆下来的零件”叙事。
+    const panel = new GeometryBuilder();
+    panel.add({ geometry: primitives.box({ width: 0.62, height: 0.46, length: 0.05 }), position: v(0, 0.23, 0) });
+    const panelNode = meshNode(island, '风格搪瓷板', panel.build(), lib.enamel([0.34, 0.72, 0.70, 1]));
+    panelNode.setPosition(-1.10, 0.185, 1.45);
+    panelNode.setRotationFromEuler(-14, 28, -8);
+    const panelFrame = new GeometryBuilder();
+    for (const [px, py, w, h] of [[0, 0.46, 0.64, 0.04], [0, 0.00, 0.64, 0.04], [-0.30, 0.23, 0.04, 0.44], [0.30, 0.23, 0.04, 0.44]] as Array<[number, number, number, number]>) {
+        panelFrame.add({ geometry: primitives.box({ width: w, height: h, length: 0.06 }), position: v(px, py, 0) });
+    }
+    const panelFrameNode = meshNode(island, '风格搪瓷板框', panelFrame.build(), lib.brass(2));
+    panelFrameNode.setPosition(-1.10, 0.185, 1.45);
+    panelFrameNode.setRotationFromEuler(-14, 28, -8);
+    shadowDisc(island, lib, -1.10, 1.45, 0.32, 0.14, 0.10);
+
+
 }

@@ -214,7 +214,6 @@ export class GameBootstrap extends Component {
             // 风格实验室使用真实岛体（GLB 优先）+ 专用英雄件剪影。
             const island = this.buildIsland('suck');
             decorateStyleHeroes(island, this.lib as MaterialLibrary, this.art);
-            buildDioramaBackground(this.node, this.lib as MaterialLibrary);
             this.rig?.setView(styleLab.yawDeg, styleLab.pitchDeg);
             this.ready = true;
             return;
@@ -666,7 +665,8 @@ export class GameBootstrap extends Component {
         ambient.skyColor = new Vec4(...hexToSrgb(VISUAL_PALETTE.skyTop));
         ambient.groundAlbedo = new Vec4(...hexToSrgb(VISUAL_PALETTE.rockShade));
         ambient.skyIllum = 26000;
-        // 天空球：运行时渐变贴图自发光，负缩放翻面
+        // 天空球：运行时渐变贴图自发光，负缩放翻面。相机 pitch 25° 只看到地平线附近，
+        // 渐变贴图把蓝→暖白的过渡压在球体下半段，屏幕上沿才不会变成一整条灰绿。
         const sky = new Node('天空');
         sky.layer = Layers.Enum.DEFAULT;
         sky.setParent(scene);
@@ -679,45 +679,7 @@ export class GameBootstrap extends Component {
         skyMr.mesh = utils.createMesh(primitives.sphere(90, { segments: 32 }));
         skyMr.material = skyMat;
         sky.setScale(-1, -1, -1);
-        this.buildCloudSea(lib);
-    }
-
-    /** 岛下的云海：三层压扁的球，越靠下越暗。 */
-    private buildCloudSea(lib: MaterialLibrary): void {
-        const host = new Node('云海');
-        host.layer = Layers.Enum.DEFAULT;
-        host.setParent(this.node.scene);
-        host.setScale(0.9, 0.9, 0.9);
-        host.setPosition(0, -0.6, 0);
-        // 三层云：越靠下越暗（天光照不到云底），越靠上越亮；单层同色会读成一排塑料球
-        const layers: Array<[Array<[number, number, number, number]>, string, number]> = [
-            [
-                [[-1.1, -6.6, -1.1, 2.0], [1.8, -6.7, 0.35, 1.85], [3.9, -6.6, -1.45, 1.5], [-3.7, -6.5, 0.55, 1.6], [0.35, -6.8, -2.85, 1.65], [2.7, -6.9, -3.2, 1.35]],
-                '#DCE8DD',
-                0.44,
-            ],
-            [
-                [[-0.35, -5.9, -0.2, 1.6], [1.7, -6.0, 0.9, 1.4], [-2.2, -5.9, 1.1, 1.48], [0.9, -6.1, -1.8, 1.45], [-1.6, -6.2, -2.2, 1.28], [3.5, -6.0, -0.55, 1.12], [-3.5, -6.1, -0.9, 1.2]],
-                '#EDF2E6',
-                0.48,
-            ],
-            [
-                [[-0.2, -5.25, 0.1, 1.32], [2.1, -5.4, 1.2, 1.05], [-2.25, -5.45, 0.85, 1.0], [1.0, -5.65, -1.65, 1.08], [-1.35, -5.7, -2.0, 0.96]],
-                VISUAL_PALETTE.cloudLit,
-                0.52,
-            ],
-        ];
-        for (const [puffs, color, flat] of layers) {
-            const mat = lib.cloudTint(color, 1);
-            for (const [x, y, z, r] of puffs) {
-                const n = new Node('云团');
-                n.layer = Layers.Enum.DEFAULT;
-                n.setParent(host);
-                n.setPosition(x, y, z);
-                n.setScale(r, r * flat, r);
-                attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 10 })), mat, false);
-            }
-        }
+        buildDioramaBackground(this.node, lib);
     }
 
     // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------

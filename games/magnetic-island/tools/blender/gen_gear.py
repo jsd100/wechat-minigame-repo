@@ -117,13 +117,13 @@ def build_spokes() -> bpy.types.Object:
 def main() -> None:
     kit.reset_scene()
     body = build_body()
-    kit.assign_color(body, kit.PALETTE["brassGold"])
+    kit.assign_color(body, "#C98A36")
 
     hub = build_hub()
-    kit.assign_color(hub, kit.PALETTE["creamGold"])
+    kit.assign_color(hub, "#E5B45E")
 
     spokes = build_spokes()
-    kit.assign_color(spokes, kit.PALETTE["brassGold"])
+    kit.assign_color(spokes, "#C98A36")
 
     gear = kit.join_objects([body, hub, spokes], "gear")
     kit.shade_flat(gear)

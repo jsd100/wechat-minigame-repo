@@ -37,6 +37,10 @@ export interface MaterialLibrary {
     /** 云朵贴片（半透明，配 Billboard 用）。alpha 决定云层的远近虚实。 */
     cloud(alpha?: number): Material;
     cloudTint(colorHex: string, alpha?: number): Material;
+    /** 低模云团：受光但阴影偏冷蓝，避免云底被地面环境光染成绿色。 */
+    cloudPuff(colorHex: string): Material;
+    /** 云海：顶点色烘焙明暗的整片低模云床。 */
+    cloudSea(): Material;
     /**
      * 手绘 sprite：等距插画贴片。贴图异步补上，补上之前是一片白，
      * 所以调用方必须保证"第一帧就渲染"不是关键（物件都是静态摆放，晚一帧无所谓）。
@@ -98,47 +102,25 @@ function setTiling(m: Material, t: number): void {
 
 /** 运行时生成一张竖向渐变图供天空球使用。 */
 export function makeSkyTexture(): Texture2D {
-    // 横向 256 列才能画出云团（云在水平方向首尾相接，转动相机时不会出现接缝）
-    const h = 128; const w = 256;
+    const h = 256; const w = 512;
     const data = new Uint8Array(w * h * 4);
-    // 贴图纵向对应天空球海拔：顶部浅青 → 地平线暖白 → 地平线以下雾色。
     const rgb = (hex: string): [number, number, number] => { const [r, g, b] = hexToSrgb(hex); return [r, g, b]; };
     const top = rgb(VISUAL_PALETTE.skyTop);
-    // 天空球在 pitch 25° 时屏幕顶端只采样到中段，先压深天顶，屏幕上沿才有参考图的浅青蓝。
-    top[0] *= 0.82; top[1] *= 0.90; top[2] *= 0.92;
+    top[0] *= 0.92; top[1] *= 0.96; top[2] *= 0.98;
     const horizon = rgb(VISUAL_PALETTE.skyHorizon);
-    const low = rgb(VISUAL_PALETTE.fog);
     const mid: [number, number, number] = [
-        top[0] + (horizon[0] - top[0]) * 0.28,
-        top[1] + (horizon[1] - top[1]) * 0.28,
-        top[2] + (horizon[2] - top[2]) * 0.28,
+        top[0] + (horizon[0] - top[0]) * 0.30,
+        top[1] + (horizon[1] - top[1]) * 0.30,
+        top[2] + (horizon[2] - top[2]) * 0.30,
     ];
-    // 云：每团由几块扁椭圆叠成，只放在地平线上方一条带里，淡而柔，不抢主体
-    const rnd = seeded(11);
-    const blobs: Array<[number, number, number, number]> = [];
-    for (let c = 0; c < 7; c += 1) {
-        const cx = (c + 0.15 + rnd() * 0.7) / 7; const cy = 0.395 + rnd() * 0.085; const s = 0.8 + rnd() * 0.6;
-        const n = 4 + Math.floor(rnd() * 3);
-        for (let k = 0; k < n; k += 1) {
-            blobs.push([cx + (rnd() - 0.5) * 0.07, cy + (rnd() - 0.5) * 0.014, (0.022 + rnd() * 0.02) * s, (0.005 + rnd() * 0.005) * s]);
-        }
-    }
     for (let y = 0; y < h; y += 1) {
         const t = y / (h - 1);
-        const c = t < 0.5 ? lerp3(top, mid, t / 0.5) : lerp3(mid, low, Math.min(1, (t - 0.5) / 0.45));
+        const c = t < 0.52 ? lerp3(top, mid, t / 0.52) : lerp3(mid, horizon, Math.min(1, (t - 0.52) / 0.40));
         for (let x = 0; x < w; x += 1) {
-            const u = (x + 0.5) / w;
-            let d = 0;
-            for (const [bx, by, rx, ry] of blobs) {
-                let dx = Math.abs(u - bx); dx = Math.min(dx, 1 - dx); // 水平环绕
-                const ex = dx / rx; const ey = (t - by) / ry;
-                d += Math.exp(-(ex * ex + ey * ey) * 1.6);
-            }
-            const a = Math.max(0, Math.min(1, (d - 0.3) / 0.5)) * 0.8;
             const i = (y * w + x) * 4;
-            data[i] = Math.round((c[0] + (1 - c[0]) * a) * 255);
-            data[i + 1] = Math.round((c[1] + (1 - c[1]) * a) * 255);
-            data[i + 2] = Math.round((c[2] + (1 - c[2]) * a) * 255);
+            data[i] = Math.round(c[0] * 255);
+            data[i + 1] = Math.round(c[1] * 255);
+            data[i + 2] = Math.round(c[2] * 255);
             data[i + 3] = 255;
         }
     }
@@ -148,12 +130,6 @@ export function makeSkyTexture(): Texture2D {
     tex.setWrapMode(Texture2D.WrapMode.REPEAT, Texture2D.WrapMode.CLAMP_TO_EDGE);
     tex.setFilters(Texture2D.Filter.LINEAR, Texture2D.Filter.LINEAR);
     return tex;
-}
-
-/** 固定种子的伪随机数：云的位置每次一致。 */
-function seeded(seed: number): () => number {
-    let state = seed >>> 0;
-    return (): number => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
 }
 
 function lerp3(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
@@ -233,6 +209,21 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         cloudTint: (colorHex, alpha = 1) => memo(`cloud-tint:${colorHex}:${alpha}`, () => diorama
             ? diorama.lit(colorHex, { transparent: true, unlit: true, ao: false, alpha })
             : fallback([1, 1, 1, alpha])),
+        cloudSea: () => memo('cloud-sea', () => diorama
+            ? diorama.lit('#FFFFFF', { vertexColor: true, unlit: true, ao: false })
+            : fallback([1, 1, 1, 1])),
+        cloudPuff: (colorHex) => memo(`cloud-puff:${colorHex}`, () => {
+            if (!diorama) return fallback([1, 1, 1, 1]);
+            // 云要有一点点面，但不能有石头的深阴影：受光/背光都压到同一档粉白。
+            const m = diorama.lit(colorHex, { ao: false, cloud: true });
+            m.setProperty('shadeTint', new Vec4(...hexToSrgb('#B9CDD2')));
+            m.setProperty('ambientSky', new Vec4(...hexToSrgb('#E2EEEE')));
+            m.setProperty('ambientGround', new Vec4(...hexToSrgb('#F0E6D0')));
+            m.setProperty('lightColor', new Vec4(...hexToSrgb('#FFFDF7')));
+            m.setProperty('fogStart', 5);
+            m.setProperty('fogEnd', 42);
+            return m;
+        }),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => {
             if (diorama) return diorama.cloud(alpha);
             const m = makeMaterial(standard, cloud ? { USE_ALBEDO_MAP: true, USE_TRANSPARENT: true } : {});

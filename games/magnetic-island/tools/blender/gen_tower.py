@@ -28,8 +28,8 @@ PREVIEW_DIR = os.path.join(REPO_ROOT, "docs", "superpowers", "specs", "assets", 
 PREVIEW_PATH = os.path.join(PREVIEW_DIR, "tower.png")
 
 P = kit.PALETTE
-BODY = 1.14
-BODY_H = 2.30
+BODY = 0.82
+BODY_H = 2.75
 PLINTH_H = 0.18
 TOP_Z = PLINTH_H + BODY_H
 
@@ -66,18 +66,18 @@ def main() -> None:
     parts = []
 
     # 石基与一级台阶。
-    parts.append(add_box("石基", (1.52, 1.52, PLINTH_H), (0.0, 0.0, PLINTH_H / 2), P["rockLit"], bevel=0.018))
-    parts.append(add_box("台阶", (1.70, 0.34, 0.08), (0.0, -0.84, 0.04), P["rockMid"], bevel=0.012))
+    parts.append(add_box("石基", (1.18, 1.18, PLINTH_H), (0.0, 0.0, PLINTH_H / 2), "#C7A46D", bevel=0.018))
+    parts.append(add_box("台阶", (1.36, 0.30, 0.08), (0.0, -0.84, 0.04), "#A98655", bevel=0.012))
 
     # 奶油主体。
-    parts.append(add_box("塔身", (BODY, BODY, BODY_H), (0.0, 0.0, PLINTH_H + BODY_H / 2), P["creamGold"]))
+    parts.append(add_box("塔身", (BODY, BODY, BODY_H), (0.0, 0.0, PLINTH_H + BODY_H / 2), "#FBF4E2"))
 
     # 下段/上段青色搪瓷带，留出中段奶油。
-    parts.append(add_box("下青带", (BODY + 0.02, BODY + 0.02, 0.70), (0.0, 0.0, PLINTH_H + 0.35), P["tealLit"]))
-    parts.append(add_box("上青带", (BODY + 0.02, BODY + 0.02, 0.64), (0.0, 0.0, PLINTH_H + BODY_H - 0.32), P["tealLit"]))
+    parts.append(add_box("下青带", (BODY + 0.02, BODY + 0.02, 0.70), (0.0, 0.0, PLINTH_H + 0.35), "#63C0CE"))
+    parts.append(add_box("上青带", (BODY + 0.02, BODY + 0.02, 0.64), (0.0, 0.0, PLINTH_H + BODY_H - 0.32), "#63C0CE"))
     # 腰线与檐口。
     for z in (PLINTH_H + 0.03, PLINTH_H + 0.72, PLINTH_H + BODY_H - 0.64, PLINTH_H + BODY_H - 0.03):
-        parts.append(add_box("腰线", (BODY + 0.08, BODY + 0.08, 0.055), (0.0, 0.0, z), P["brassGold"]))
+        parts.append(add_box("腰线", (BODY + 0.08, BODY + 0.08, 0.055), (0.0, 0.0, z), "#EFC56E"))
 
     # 四角奶油转角柱，稍微出挑。
     for sx in (-1, 1):
@@ -86,43 +86,51 @@ def main() -> None:
                 f"转角柱-{sx}-{sy}",
                 (0.115, 0.115, BODY_H + 0.02),
                 (sx * (BODY / 2 - 0.020), sy * (BODY / 2 - 0.020), PLINTH_H + BODY_H / 2),
-                P["creamGold"],
+                "#FBF4E2",
                 bevel=0.010,
             ))
 
     # 正面拱门（墨绿），门套 + 门洞。
-    parts.append(add_box("门套", (0.50, 0.020, 0.60), (0.0, -BODY / 2 - 0.008, PLINTH_H + 0.34), P["brassGold"]))
-    parts.extend(add_arch("门洞", 0.34, 0.48, 0.040, (0.0, -BODY / 2 - 0.026, PLINTH_H + 0.08), P["tealDeep"]))
+    parts.append(add_box("门套", (0.50, 0.020, 0.60), (0.0, -BODY / 2 - 0.008, PLINTH_H + 0.34), "#EFC56E"))
+    parts.extend(add_arch("门洞", 0.34, 0.48, 0.040, (0.0, -BODY / 2 - 0.026, PLINTH_H + 0.08), "#2E6F72"))
+
+    # 中段一扇高拱窗：参考图正面最显眼的蓝色长窗。
+    for sy in (-1, 1):
+        y = sy * (BODY / 2 + 0.020)
+        parts.append(add_box("中窗套", (0.280, 0.018, 0.58),
+                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + 1.34), "#FBF4E2"))
+        parts.extend(add_arch("中拱窗", 0.210, 0.46, 0.030,
+                              (0.0, y, PLINTH_H + 1.12), "#2E6F72"))
 
     # 上段两扇拱窗：正面与背面。
     for sy in (-1, 1):
         y = sy * (BODY / 2 + 0.020)
         parts.append(add_box("窗套", (0.30, 0.018, 0.36),
-                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + BODY_H - 0.38), P["creamGold"]))
+                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + BODY_H - 0.38), "#FBF4E2"))
         parts.extend(add_arch("拱窗", 0.22, 0.30, 0.035,
-                              (0.0, y, PLINTH_H + BODY_H - 0.56), P["tealDeep"]))
+                              (0.0, y, PLINTH_H + BODY_H - 0.56), "#2E6F72"))
     # 侧面窄窗。
     for sx in (-1, 1):
         x = sx * (BODY / 2 + 0.012)
         parts.append(add_box("侧窗", (0.020, 0.20, 0.28),
-                             (x, 0.0, PLINTH_H + BODY_H - 0.48), P["tealDeep"]))
+                             (x, 0.0, PLINTH_H + BODY_H - 0.48), "#2E6F72"))
 
     # 出檐 + 金四坡顶 + 尖饰。
-    parts.append(add_box("出檐", (1.46, 1.46, 0.07), (0.0, 0.0, TOP_Z + 0.035), P["brassGold"], bevel=0.015))
+    parts.append(add_box("出檐", (1.46, 1.46, 0.07), (0.0, 0.0, TOP_Z + 0.035), "#EFC56E", bevel=0.015))
     bpy.ops.mesh.primitive_cone_add(
         vertices=4, radius1=1.02, radius2=0.0, depth=0.52,
         location=(0.0, 0.0, TOP_Z + 0.33), rotation=(0.0, 0.0, math.pi / 4),
     )
     roof = bpy.context.active_object
     roof.name = "四坡顶"
-    kit.assign_color(roof, P["brassGold"])
+    kit.assign_color(roof, "#EFC56E")
     parts.append(roof)
 
     bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=0.065,
                                         location=(0.0, 0.0, TOP_Z + 0.62))
     finial = bpy.context.active_object
     finial.name = "尖饰"
-    kit.assign_color(finial, P["creamGold"])
+    kit.assign_color(finial, "#FBF4E2")
     parts.append(finial)
 
     tower = kit.join_objects(parts, "tower")
