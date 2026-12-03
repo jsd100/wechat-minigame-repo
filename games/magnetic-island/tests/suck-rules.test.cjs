@@ -121,7 +121,7 @@ test('高度门槛：塔顶吸不到，塌落高度吸得到', () => {
 test('第四关：四根墩子拆三根就倒，倒向由留下的那根决定', () => {
     const roots = suck4.collapseRoots;
     assert.equal(roots.length, 4);
-    assert.equal(suck4.collapseThreshold, 3, '拆三根就该倒');
+    assert.equal(suck4.collapseThreshold, 2, '拆两根就该倒，留两根的组合决定倒向');
     // 平台靠墩子撑着，墩子没拆完吸不动
     const deck = suck4.items.find((i) => i.id === 'deck-0');
     assert.ok(deck?.supportBy?.length === 4);

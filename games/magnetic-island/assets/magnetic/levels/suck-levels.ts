@@ -364,6 +364,66 @@ const pitItems: SuckItemDef[] = pitIds.map((id, i) => {
     };
 });
 
+// 平台四角各一个斜向目标：留哪两根墩子，平台就往它们的中点反方向倒，
+// 砸到东南（石板）/ 西北（小塔）/ 东北（矿堆）/ 西南（空地）
+const DECK_TARGET_R = 1.5;
+const targetAt = (deg: number): [number, number] => {
+    const a = (deg * Math.PI) / 180;
+    return [DECK_X + Math.cos(a) * DECK_TARGET_R, DECK_Z + Math.sin(a) * DECK_TARGET_R];
+};
+const [SE_X, SE_Z] = targetAt(45);
+const [NW_X, NW_Z] = targetAt(225);
+const [NE_X, NE_Z] = targetAt(-45);
+const [SW_X, SW_Z] = targetAt(135);
+
+const slab4: SuckItemDef = {
+    id: 'slab-4', kind: 'rock', mass: 20,
+    pos: [SE_X, G + 0.15, SE_Z], size: [1.0, 0.24, 1.0],
+};
+const SLAB4_PIT = ['p4-0', 'p4-1', 'p4-2'];
+const slab4Pit: SuckItemDef[] = SLAB4_PIT.map((id, i) => {
+    const a = (i / 3) * Math.PI * 2;
+    return {
+        id, kind: 'gear' as const, mass: 5,
+        pos: [SE_X + Math.cos(a) * 0.3, G + 0.10, SE_Z + Math.sin(a) * 0.3] as [number, number, number],
+        size: [0.40, 0.18, 0.40] as [number, number, number],
+        color: 'coral' as SuckColor,
+        supportBy: ['slab-4'],
+    };
+});
+
+const WT_IDS = ['wt-0', 'wt-1'];
+const westTower: SuckItemDef[] = WT_IDS.map((id, i) => ({
+    id, kind: 'tower' as const, mass: i === 0 ? 11 : 9,
+    pos: [NW_X, G + 0.30 + i * 0.5, NW_Z] as [number, number, number],
+    size: [0.48, 0.44, 0.48] as [number, number, number],
+    color: (['cream', 'teal'] as SuckColor[])[i],
+    supportBy: i > 0 ? [WT_IDS[i - 1]] : undefined,
+    group: 'wtower',
+}));
+const WT_PIT = ['w4-0', 'w4-1', 'w4-2'];
+const westPit: SuckItemDef[] = WT_PIT.map((id, i) => {
+    const a = (i / 3) * Math.PI * 2 + 0.6;
+    return {
+        id, kind: 'gear' as const, mass: 4,
+        pos: [NW_X + Math.cos(a) * 0.3, G + 0.10, NW_Z + Math.sin(a) * 0.3] as [number, number, number],
+        size: [0.38, 0.16, 0.38] as [number, number, number],
+        color: 'teal' as SuckColor,
+        supportBy: ['wt-0'],
+    };
+});
+
+const NE_PIT = ['n4-0', 'n4-1', 'n4-2'];
+const nePile: SuckItemDef[] = NE_PIT.map((id, i) => {
+    const a = (i / 3) * Math.PI * 2 + 1.0;
+    return {
+        id, kind: 'gear' as const, mass: 4,
+        pos: [NE_X + Math.cos(a) * 0.28, G + 0.10, NE_Z + Math.sin(a) * 0.28] as [number, number, number],
+        size: [0.38, 0.16, 0.38] as [number, number, number],
+        color: 'coral' as SuckColor,
+    };
+});
+
 const deckItem: SuckItemDef = {
     id: 'deck-0', kind: 'panel', mass: 22,
     // 平台架在四根柱子顶上，离岛面 1.1：下面压着矿口，抬起来才看得见缝隙
@@ -374,6 +434,9 @@ const deckItem: SuckItemDef = {
 
 const islandDItems: SuckItemDef[] = [
     ...plinthItems,
+    slab4, ...slab4Pit,
+    ...westTower, ...westPit,
+    ...nePile,
     deckItem,
     ...pitItems,
     ...scatter(41, 's', { kind: 'screw', count: 40, mass: 0.35, size: [0.30, 0.32, 0.30], rMin: 1.55, rMax: 2.9, avoid: (x, z) => Math.hypot(x - DECK_X, z - DECK_Z) < 1.5 }),
@@ -391,12 +454,20 @@ export const suck4: SuckLevelDef = {
     islandRadius: 3.2,
     items: islandDItems,
     starRatio: [0.55, 0.68, 0.85],
-    collapseGroup: 'deck',
+    collapseGroup: ['deck', 'wtower'],
     spawn: [-0.4, 1.35],
     collapseRoots: PLINTH_IDS,
-    collapseThreshold: 3,
+    collapseRootsByGroup: { deck: PLINTH_IDS, wtower: ['wt-0'] },
+    collapseThreshold: 2,
+    collapseThresholdByGroup: { deck: 2, wtower: 1 },
     // 平台本身就是“锤子”：柱子的支撑一断，它砸到地上就碎，底下的矿跟着露出来
     slab: { id: 'deck-0', hitRadius: 1.3, grazeRadius: 2.2, pitItems: pitIds },
+    // 留哪两根 → 倒向哪 → 砸到哪个角的目标
+    crushTargets: [
+        { id: 'slab-4', reveal: SLAB4_PIT, radius: 0.75 },
+        { id: 'wt-0', reveal: WT_PIT, radius: 0.75 },
+        { id: 'n4-0', reveal: NE_PIT, radius: 0.9 },
+    ],
     sinkRatio: 0.82,
 };
 

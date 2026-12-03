@@ -240,9 +240,17 @@ export class SuckScene extends Component {
         let dx = 0;
         let dz = 0;
         if (aliveRoots.length > 0) {
-            const p = aliveRoots[0].def.pos;
-            dx = cx - p[0];
-            dz = cz - p[2];
+            // 留两根时倒向由两根的中点决定，而不是只看第一根
+            let px = 0;
+            let pz = 0;
+            for (const r of aliveRoots) {
+                px += r.def.pos[0];
+                pz += r.def.pos[2];
+            }
+            px /= aliveRoots.length;
+            pz /= aliveRoots.length;
+            dx = cx - px;
+            dz = cz - pz;
         } else if (this.lastRootDead) {
             dx = this.lastRootDead.x - cx;
             dz = this.lastRootDead.z - cz;
@@ -253,7 +261,7 @@ export class SuckScene extends Component {
 
         // 一件（平台）就朝决定的方向倒；多件按 ±40° 扇开，避免全堆在一点
         for (let i = 0; i < falling.length; i += 1) {
-            const spread = falling.length === 1 ? 0 : ((i / (falling.length - 1)) - 0.5) * 1.4;
+            const spread = falling.length === 1 ? 0 : ((i / (falling.length - 1)) - 0.5) * 1.9;
             const c = Math.cos(spread);
             const sn = Math.sin(spread);
             falling[i].tumble(dx * c - dz * sn, dx * sn + dz * c);

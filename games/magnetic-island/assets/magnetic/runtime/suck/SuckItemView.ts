@@ -117,24 +117,56 @@ export class SuckItemView {
         return false;
     }
 
-    /** 失去支撑：整件朝 (dx,dz) 方向砸下去，落地后继续可吸。 */
+    /**
+     * 失去支撑：整件朝 (dx,dz) 方向砸下去，落地后继续可吸。
+     * 距离、翻滚轴、抛物线高度都带随机：同一个塔倒两次，落点不会一模一样，
+     * 砸出来的散落也不像“统一动画”。
+     */
     tumble(dx: number, dz: number): void {
         if (this.state === 'pulling' || this.state === 'dead') return;
         this.tumbled = true;
         const n = this.node;
         const from = n.position.clone();
         const yaw = n.eulerAngles.y;
-        const fall = new Vec3(from.x + dx * 1.5, 0.30, from.z + dz * 1.5);
-        // 先轻微抬起（失重的半秒），再加速砸地
+        const rnd = Math.random;
+        const dist = 1.15 + rnd() * 0.9;                 // 1.15 ~ 2.05
+        const spinZ = 62 + rnd() * 64;                   // 62 ~ 126°
+        const spinX = (rnd() - 0.5) * 44;                // 翻滚轴带偏，像被撞歪
+        const spinY = (rnd() - 0.5) * 68;
+        const arc = 0.35 + rnd() * 0.5;                  // 抛物线顶点抬升
+        const fall = new Vec3(from.x + dx * dist, 0.28, from.z + dz * dist);
+        const peak = new Vec3(
+            (from.x + fall.x) / 2 + (rnd() - 0.5) * 0.3,
+            Math.max(from.y, 0.8) + arc,
+            (from.z + fall.z) / 2 + (rnd() - 0.5) * 0.3,
+        );
+        const bounce = new Vec3(fall.x + dx * 0.14, fall.y + 0.12, fall.z + dz * 0.14);
         tween(n)
-            .to(0.14, { position: new Vec3(from.x, from.y + 0.10, from.z) })
-            .to(0.50, { position: fall, eulerAngles: new Vec3(0, yaw, 76) }, { easing: 'quadIn' })
-            .to(0.10, { position: new Vec3(fall.x, 0.26, fall.z) })
-            .to(0.10, { position: fall })
+            // 失重：先往上抽一点
+            .to(0.11, { position: new Vec3(from.x, from.y + 0.14, from.z) })
+            // 抬升 + 起转
+            .to(0.24, {
+                position: peak,
+                eulerAngles: new Vec3(spinX * 0.35, yaw + spinY * 0.35, spinZ * 0.32),
+            }, { easing: 'sineOut' })
+            // 加速砸地
+            .to(0.28, {
+                position: fall,
+                eulerAngles: new Vec3(spinX, yaw + spinY, spinZ),
+            }, { easing: 'quadIn' })
+            // 落地弹一下，继续往前蹭
+            .to(0.09, {
+                position: bounce,
+                eulerAngles: new Vec3(spinX * 1.12, yaw + spinY * 1.08, spinZ * 1.1),
+            }, { easing: 'quadOut' })
+            .to(0.13, {
+                position: fall,
+                eulerAngles: new Vec3(spinX * 1.16, yaw + spinY * 1.12, spinZ * 1.14),
+            }, { easing: 'quadIn' })
             .call(() => { this.base.set(fall); })
             .start();
         this.state = 'idle';
-        this.lockT = 0.9;
+        this.lockT = 1.0;
     }
 
     /** 直接被吞（下沉收尾用），不走位移。 */

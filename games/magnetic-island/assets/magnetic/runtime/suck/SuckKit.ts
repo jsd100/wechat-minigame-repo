@@ -201,7 +201,13 @@ export class SkyIsland {
         tween(n)
             .to(0.35, { position: new Vec3(this.home.x, this.home.y + 0.12, this.home.z) })
             // 58° 才是“翻倒”：26° 只斜一点点，整块浮岛还是平铺在草地上，像块绿饼盖住战场
-            .to(duration, { position: land, eulerAngles: new Vec3(0, yaw, 58) }, { easing: 'quadIn' })
+            .to(duration * 0.82, {
+                position: new Vec3((this.home.x + land.x) / 2, land.y + 0.5, (this.home.z + land.z) / 2),
+                eulerAngles: new Vec3(0, yaw, 34),
+            }, { easing: 'sineOut' })
+            .to(duration * 0.18, { position: land, eulerAngles: new Vec3(0, yaw, 64) }, { easing: 'quadIn' })
+            .to(0.10, { position: new Vec3(land.x, land.y + 0.14, land.z), eulerAngles: new Vec3(0, yaw, 70) })
+            .to(0.12, { position: land, eulerAngles: new Vec3(0, yaw, 66) }, { easing: 'quadIn' })
             .call(() => {
                 this.landed = true;
                 onLand(land.x, land.z);
