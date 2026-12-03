@@ -113,13 +113,13 @@ CCProgram diorama-fs %{
       vec3 ambient = mix(ambientGround.rgb, ambientSky.rgb, n.y * 0.5 + 0.5);
       #if USE_CLOUD
         // 云：留住低模切面，但明暗只允许在粉白/浅蓝之间变化。
-        vec3 color = mainColor.rgb * (lit * 0.78 + ambient * 0.34);
+        vec3 color = mainColor.rgb * (lit * 0.92 + ambient * 0.20);
       #else
         vec3 color = mainColor.rgb * (lit * 0.45 + ambient * 0.80);
       #endif
       // 低模粉彩需要一点饱和度，否则在浅青天空下所有暖色都会发灰。
       float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      color = mix(vec3(gray), color, 1.12);
+      color = mix(vec3(gray), color, 1.02);
     #endif
 
     float ao = 1.0;

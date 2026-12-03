@@ -22,6 +22,7 @@ export interface MaterialLibrary {
     diorama: boolean;
     /** 英雄件：顶点色反照率 + 顶点色 A 烘焙 AO。 */
     hero(): Material;
+    heroSoft(): Material;
     /** 拉丝黄铜，高金属度。 */
     brass(tiling?: number, uniqueKey?: string): Material;
     /** 背景黄铜：机器山等不可操作的装饰件，比可操作零件更暗更哑。 */
@@ -39,6 +40,7 @@ export interface MaterialLibrary {
     cloudTint(colorHex: string, alpha?: number): Material;
     /** 低模云团：受光但阴影偏冷蓝，避免云底被地面环境光染成绿色。 */
     cloudPuff(colorHex: string): Material;
+    cloudSoft(colorHex: string): Material;
     /** 云海：顶点色烘焙明暗的整片低模云床。 */
     cloudSea(): Material;
     /**
@@ -105,17 +107,15 @@ export function makeSkyTexture(): Texture2D {
     const h = 256; const w = 512;
     const data = new Uint8Array(w * h * 4);
     const rgb = (hex: string): [number, number, number] => { const [r, g, b] = hexToSrgb(hex); return [r, g, b]; };
-    const top = rgb(VISUAL_PALETTE.skyTop);
-    top[0] *= 0.92; top[1] *= 0.96; top[2] *= 0.98;
-    const horizon = rgb(VISUAL_PALETTE.skyHorizon);
-    const mid: [number, number, number] = [
-        top[0] + (horizon[0] - top[0]) * 0.30,
-        top[1] + (horizon[1] - top[1]) * 0.30,
-        top[2] + (horizon[2] - top[2]) * 0.30,
-    ];
+    const top = rgb('#8FC9DA');
+    const upper = rgb('#BFE3E4');
+    const horizon = rgb('#F3EFDA');
+    const lower = rgb('#E6EEE3');
     for (let y = 0; y < h; y += 1) {
         const t = y / (h - 1);
-        const c = t < 0.52 ? lerp3(top, mid, t / 0.52) : lerp3(mid, horizon, Math.min(1, (t - 0.52) / 0.40));
+        const c = t < 0.55 ? lerp3(top, upper, t / 0.55)
+            : t < 0.86 ? lerp3(upper, horizon, (t - 0.55) / 0.31)
+            : lerp3(horizon, lower, Math.min(1, (t - 0.86) / 0.14));
         for (let x = 0; x < w; x += 1) {
             const i = (y * w + x) * 4;
             data[i] = Math.round(c[0] * 255);
@@ -124,6 +124,7 @@ export function makeSkyTexture(): Texture2D {
             data[i + 3] = 255;
         }
     }
+
     const image = new ImageAsset({ _data: data, width: w, height: h, format: gfx.Format.RGBA8, _compressed: false } as any);
     const tex = new Texture2D();
     tex.image = image;
@@ -177,6 +178,12 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         standard,
         diorama: !!diorama,
         hero: () => memo('hero', () => diorama ? diorama.hero() : fallback([1, 1, 1, 1])),
+        heroSoft: () => memo('hero-soft', () => {
+            if (!diorama) return fallback([1, 1, 1, 1]);
+            const m = diorama.lit('#FFFFFF', { vertexColor: true, ao: true, cacheKey: 'hero-soft' });
+            m.setProperty('aoStrength', 0.35);
+            return m;
+        }),
         brass: (_t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : 'brass', () => diorama
             ? diorama.lit(VISUAL_PALETTE.brassGold, { ao: false, cacheKey: uniqueKey || undefined })
             : fallback([0.914, 0.722, 0.361, 1])),
@@ -222,6 +229,17 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             m.setProperty('lightColor', new Vec4(...hexToSrgb('#FFFDF7')));
             m.setProperty('fogStart', 5);
             m.setProperty('fogEnd', 42);
+            return m;
+        }),
+        cloudSoft: (colorHex) => memo(`cloud-soft:${colorHex}`, () => {
+            if (!diorama) return fallback([1, 1, 1, 1]);
+            // 云：保留低模切面，但阴影只压到浅蓝灰，不能压成石头。
+            const m = diorama.lit(colorHex, { ao: false, cacheKey: 'cloud-soft' });
+            m.setProperty('shadeTint', new Vec4(...hexToSrgb('#C8D8DC')));
+            m.setProperty('ambientSky', new Vec4(...hexToSrgb('#E8F2EE')));
+            m.setProperty('ambientGround', new Vec4(...hexToSrgb('#F0E7D4')));
+            m.setProperty('fogStart', 20);
+            m.setProperty('fogEnd', 70);
             return m;
         }),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => {

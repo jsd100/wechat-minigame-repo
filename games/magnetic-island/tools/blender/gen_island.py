@@ -31,13 +31,13 @@ R = 3.2
 SEG = 28
 P = kit.PALETTE
 # 岛体专用草色：参考图的草是偏灰的橄榄绿，不是荧光黄绿。
-GRASS_LIT = "#A9CA52"
-GRASS_MID = "#95B843"
-GRASS_SHADE = "#7C9A38"
-GRASS_DEEP = "#5E7A2E"
-ROCK_LIT = "#E3C48F"
-ROCK_MID = "#CDA56C"
-ROCK_SHADE = "#A87E4B"
+GRASS_LIT = "#C4D361"
+GRASS_MID = "#AFC24F"
+GRASS_SHADE = "#8CA03E"
+GRASS_DEEP = "#6F8330"
+ROCK_LIT = "#E8CFA0"
+ROCK_MID = "#D2B27A"
+ROCK_SHADE = "#B08A58"
 
 
 def make_object(name: str, verts, faces) -> bpy.types.Object:
@@ -86,7 +86,7 @@ def build_top() -> bpy.types.Object:
     verts.extend(outer)
     lip_start = len(verts)
     for x, y, _ in outer:
-        verts.append((x * 1.028, y * 1.028, -0.28))
+        verts.append((x * 1.022, y * 1.022, -0.14))
 
     faces = []
     for i in range(SEG):
@@ -143,16 +143,16 @@ def build_flower(name: str, x: float, y: float, color: str) -> bpy.types.Object:
     verts = [(x, y, 0.155)]
     for i in range(petals):
         a = (i / petals) * math.tau
-        verts.append((x + math.cos(a) * 0.050, y + math.sin(a) * 0.050, 0.155))
+        verts.append((x + math.cos(a) * 0.070, y + math.sin(a) * 0.070, 0.155))
     faces = [(0, 1 + i, 1 + (i + 1) % petals) for i in range(petals)]
     disk = make_object(f"{name}-disk", verts, faces)
     finish(disk, color)
-    stem = build_slab(f"{name}-stem", (x, y, 0.07), (0.014, 0.014, 0.14), 0.0, GRASS_DEEP)
+    stem = build_slab(f"{name}-stem", (x, y, 0.07), (0.018, 0.018, 0.14), 0.0, GRASS_DEEP)
     return kit.join_objects([disk, stem], name)
 
 
 def build_tuft(name: str, x: float, y: float, h: float, rot: float) -> bpy.types.Object:
-    bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.035, radius2=0.0, depth=h,
+    bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.040, radius2=0.0, depth=h,
                                     location=(x, y, 0.18 + h / 2))
     obj = bpy.context.object
     obj.name = name
@@ -161,29 +161,33 @@ def build_tuft(name: str, x: float, y: float, h: float, rot: float) -> bpy.types
 
 
 def build_cliff() -> bpy.types.Object:
-    """不规则多面岩体：大三角面 + 竖向石板，读成巨岩而不是一层层蛋糕。
+    """连续多面崖壁：大竖面 + 少量水平岩棚 + 半埋巨石。
 
-    每个三角面独立顶点、独立颜色、手动朝外法线；单面 culling 下必须闭合。
+    不做整圈退台，避免读成蛋糕；层高不等，侧面用大三角面，靠少量岩棚
+    和凸岩提供参考图里的“砌块感”。
     """
     rnd = random.Random(303)
-    count = 9
+    count = 12
     phase = 0.08
+    # (z, radius, palette)
     levels = [
-        (3.16, -0.28, ["#F1DDB4", "#E4C892", "#D4B477"]),
-        (3.02, -0.72, ["#EBD2A2", "#DCBE84", "#C9A96C"]),
-        (2.80, -1.18, ["#E2C48E", "#D2B077", "#BE9A60"]),
-        (2.52, -1.60, ["#D6B47C", "#C4A066", "#B08A52"]),
-        (2.08, -2.02, ["#C6A268", "#B38C55", "#9C7644"]),
-        (1.48, -2.40, ["#B28A52", "#9C7444", "#866037"]),
-        (0.62, -2.68, ["#9C7444", "#855F38", "#6F4C2D"]),
+        (-0.05, 3.16, ["#EBD6AE", "#E0C79C", "#D4B98C"]),
+        (-1.05, 3.12, ["#DCC094", "#D0B284", "#C4A476"]),
+        (-2.20, 3.02, ["#CCAA78", "#BE9C69", "#B18E5C"]),
+        (-3.40, 2.82, ["#B48D58", "#A67F4C", "#987241"]),
+        (-4.50, 2.35, ["#946C3C", "#865F34", "#79542C"]),
+        (-5.40, 1.55, ["#74502A", "#674622", "#5A3C1D"]),
     ]
+
     rings = []
-    for li, (radius, z, palette) in enumerate(levels):
+    for li, (_z, radius, _palette) in enumerate(levels):
         pts = []
         for i in range(count):
-            a = phase + (i / count) * math.tau + (rnd.random() - 0.5) * 0.10
-            rr = radius * (1.0 + (rnd.random() - 0.5) * 0.10)
-            zz = z + (rnd.random() - 0.5) * 0.07
+            a = phase + li * 0.035 + (i / count) * math.tau + (rnd.random() - 0.5) * 0.085
+            rr = radius * (1.0 + (rnd.random() - 0.5) * 0.12)
+            if i == 10 and li in (1, 2, 3):
+                rr -= 0.42
+            zz = levels[li][0] + (rnd.random() - 0.5) * 0.10
             pts.append((math.cos(a) * rr, math.sin(a) * rr, zz))
         rings.append(pts)
 
@@ -214,20 +218,16 @@ def build_cliff() -> bpy.types.Object:
         palette = levels[li][2]
         for i in range(count):
             j = (i + 1) % count
-            # 每个格子拆成两个大三角，随机对角线，避免规则网格感。
-            if rnd.random() < 0.5:
-                tris = ((top[i], bot[i], bot[j]), (top[i], bot[j], top[j]))
-            else:
-                tris = ((top[i], bot[i], top[j]), (bot[i], bot[j], top[j]))
-            for tri in tris:
-                col = palette[rnd.randrange(len(palette))]
-                add_tri(tri[0], tri[1], tri[2], col)
+            p1, p2, p3, p4 = top[i], bot[i], bot[j], top[j]
+            col = palette[rnd.randrange(len(palette))]
+            add_tri(p1, p2, p3, col)
+            add_tri(p1, p3, p4, col)
 
-    apex = (0.0, 0.0, -3.02)
+    apex = (0.18, -0.12, -6.20)
     last = rings[-1]
     for i in range(count):
         j = (i + 1) % count
-        add_tri(last[i], last[j], apex, levels[-1][2][rnd.randrange(3)])
+        add_tri(last[i], last[j], apex, ["#5A3C1D", "#4C3218"][i % 2])
 
     mesh = bpy.data.meshes.new("cliff-rock-mesh")
     mesh.from_pydata(verts, [], faces)
@@ -239,6 +239,28 @@ def build_cliff() -> bpy.types.Object:
         attr.data[i].color = c
     kit.shade_flat(obj)
     return obj
+
+
+def build_rope(name: str, angle: float, radius: float, z0: float, length: float, phase: float) -> bpy.types.Object:
+    """从岛底垂下的弯曲青绳：六段短圆柱，避免读成直水管。"""
+    pts = []
+    for k in range(7):
+        t = k / 6
+        a = angle + math.sin(t * math.pi * 2 + phase) * 0.10
+        rr = radius + math.sin(t * math.pi) * 0.12
+        pts.append(Vector((math.cos(a) * rr, math.sin(a) * rr, z0 - t * length + math.sin(t * math.pi * 2 + phase) * 0.07)))
+    parts = []
+    for k in range(6):
+        p1, p2 = pts[k], pts[k + 1]
+        mid = (p1 + p2) * 0.5
+        direction = p2 - p1
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.028, depth=direction.length, location=mid)
+        obj = bpy.context.object
+        obj.name = f"{name}-{k}"
+        obj.rotation_euler = direction.to_track_quat('Z', 'Y').to_euler()
+        kit.assign_color(obj, "#2F8F89")
+        parts.append(obj)
+    return kit.join_objects(parts, name)
 
 
 def build_slab(name: str, location, size, rot_z: float, color: str) -> bpy.types.Object:
@@ -260,11 +282,12 @@ def main() -> None:
 
     # 草顶色斑：扁平的黄绿/深绿色块，模仿参考图草面的补丁。
     patch_specs = [
-        (0.55, 0.9, 0.92, GRASS_LIT),
-        (-1.15, -0.35, 0.70, GRASS_SHADE),
-        (1.35, -1.05, 0.58, "#7E9546"),
-        (-0.55, 1.55, 0.48, GRASS_LIT),
-        (1.75, 1.35, 0.42, GRASS_SHADE),
+        (0.55, 0.9, 1.18, GRASS_LIT),
+        (-1.15, -0.35, 0.95, GRASS_SHADE),
+        (1.35, -1.05, 0.80, "#7E9546"),
+        (-0.55, 1.55, 0.68, GRASS_LIT),
+        (1.75, 1.35, 0.62, GRASS_SHADE),
+        (0.15, -1.85, 0.55, "#D7E37A"),
     ]
     for i, (x, y, radius, color) in enumerate(patch_specs):
         parts.append(build_patch(f"grass-patch-{i}", x, y, radius, color))
@@ -286,10 +309,10 @@ def main() -> None:
 
     # 草缘草簇：只放在外圈，形成毛边剪影，不挡塔和齿轮。
     tuft_rnd = random.Random(808)
-    for ti in range(14):
+    for ti in range(12):
         a = (ti / 14) * math.tau + tuft_rnd.random() * 0.12
-        rad = 2.62 + tuft_rnd.random() * 0.34
-        h = 0.12 + tuft_rnd.random() * 0.10
+        rad = 2.55 + tuft_rnd.random() * 0.25
+        h = 0.10 + tuft_rnd.random() * 0.06
         for k in range(3):
             parts.append(build_tuft(f"草簇-{ti}-{k}", math.cos(a) * rad + (k - 1) * 0.045,
                                     math.sin(a) * rad + (k % 2) * 0.035, h * (0.8 + 0.2 * k),

@@ -21,7 +21,7 @@ test('相机：在任意角度口径内', () => {
     assert.ok(CAMERA_CONFIG.fovDeg >= 42 && CAMERA_CONFIG.fovDeg <= 45);
     assert.ok(CAMERA_CONFIG.pitchDeg >= 24 && CAMERA_CONFIG.pitchDeg <= 26);
     assert.ok(CAMERA_CONFIG.framingScale >= 1.20 && CAMERA_CONFIG.framingScale <= 1.30);
-    assert.ok(CAMERA_CONFIG.islandWidthRatio >= 0.68 && CAMERA_CONFIG.islandWidthRatio <= 0.72);
+    assert.ok(CAMERA_CONFIG.islandWidthRatio >= 0.73 && CAMERA_CONFIG.islandWidthRatio <= 0.77);
 });
 
 test('英雄件清单：数量、预算、动态标记齐全', () => {

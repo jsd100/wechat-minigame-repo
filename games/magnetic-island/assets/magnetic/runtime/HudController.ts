@@ -18,11 +18,11 @@ export interface HudCallbacks {
     onHome?(): void;
 }
 
-const INK = '#4a3a2a';
-const INK_SOFT = '#6f5d46';
-const CREAM = '#f3ead3';
-const CORAL = '#e4572e';
-const TEAL = '#17a398';
+const INK = '#2E3A38';
+const INK_SOFT = '#5F6F69';
+const CREAM = '#F7F5E5';
+const CORAL = '#E07A5F';
+const TEAL = '#79CEC0';
 
 interface TextButton { node: Node; label: Label }
 
@@ -104,7 +104,7 @@ export class HudController extends Component {
         this.pin(undo.node, { bottom: 104, centerX: true });
 
         // 磁极切换：默认隐藏，只在需要排斥操作的关卡由 LevelController 打开
-        const mode = this.button('磁极：吸引', TEAL, '#fffaf0', () => this.callbacks?.onToggleMode(), 168, 68, 24);
+        const mode = this.button('磁极：吸引', TEAL, CREAM, () => this.callbacks?.onToggleMode(), 168, 68, 24);
         this.modeButton = mode.node;
         this.modeLabel = mode.label;
         // 放在左上角“重开”下方，不与底部的分步提示、启动按钮争位置
@@ -125,10 +125,10 @@ export class HudController extends Component {
         this.introNode.setParent(root);
         // 半透明奶油底板：场景再乱也能读清章节名
         const card = this.introNode.addComponent(Graphics) as Graphics;
-        card.fillColor = new Color(243, 234, 211, 225);
+        card.fillColor = new Color(247, 245, 229, 225);
         card.roundRect(-270, -84, 540, 168, 26);
         card.fill();
-        card.strokeColor = Color.fromHEX(new Color(), '#b08d57');
+        card.strokeColor = Color.fromHEX(new Color(), '#D9B982');
         card.lineWidth = 3;
         card.stroke();
         const chapter = this.label('', 26, TEAL, 'bold');
@@ -150,7 +150,7 @@ export class HudController extends Component {
         panel.fillColor = Color.fromHEX(new Color(), CREAM);
         panel.roundRect(-280, -220, 560, 440, 28);
         panel.fill();
-        panel.strokeColor = Color.fromHEX(new Color(), '#b08d57');
+        panel.strokeColor = Color.fromHEX(new Color(), '#D9B982');
         panel.lineWidth = 4;
         panel.stroke();
         const ut = this.resultRoot.addComponent(UITransform);
@@ -163,7 +163,7 @@ export class HudController extends Component {
         this.resultBody.node.setParent(this.resultRoot);
         this.resultBody.node.setPosition(0, 0, 0);
         this.resultBody.horizontalAlign = Label.HorizontalAlign.CENTER;
-        const next = this.button('下一关', CORAL, '#fffaf0', () => this.callbacks?.onNextLevel(), 240, 92, 32);
+        const next = this.button('下一关', CORAL, CREAM, () => this.callbacks?.onNextLevel(), 240, 92, 32);
         this.nextButton = next.node;
         this.nextLabel = next.label;
         this.nextButton.setParent(this.resultRoot);
@@ -199,7 +199,7 @@ export class HudController extends Component {
         g.roundRect(-width / 2, -height / 2, width, height, height / 2);
         g.fill();
         if (color === CREAM) {
-            g.strokeColor = Color.fromHEX(new Color(), '#b08d57');
+            g.strokeColor = Color.fromHEX(new Color(), '#D9B982');
             g.lineWidth = 3;
             g.stroke();
         }
@@ -394,8 +394,8 @@ export class HudController extends Component {
         if (!ut) return;
         const w = ut.width; const h = ut.height;
         const g = node.getComponent(Graphics) as Graphics;
-        g.fillColor = new Color(243, 234, 211, Math.round(255 * alpha));
-        g.strokeColor = Color.fromHEX(new Color(), '#b08d57');
+        g.fillColor = new Color(247, 245, 229, Math.round(255 * alpha));
+        g.strokeColor = Color.fromHEX(new Color(), '#D9B982');
         g.lineWidth = 3;
         g.roundRect(-w / 2, -h / 2, w, h, h / 2);
         g.fill();

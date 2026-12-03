@@ -32,7 +32,7 @@ export interface DioramaMaterialLibrary {
     fog(material: Material): Material;
 }
 
-const SHADE_TINT = '#6F6350';
+const SHADE_TINT = '#8A7A62';
 const LIGHT_TINT = '#FFF1D6';
 const AMBIENT_SKY = '#C9DCD8';
 const AMBIENT_GROUND = '#D8C8AC';

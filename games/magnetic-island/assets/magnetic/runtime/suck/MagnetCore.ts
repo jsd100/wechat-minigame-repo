@@ -2,7 +2,7 @@
 // 只负责“在哪、多大”，吸附判定在 SuckScene。
 import { Layers, Node, Vec3, primitives, utils } from 'cc';
 import type { MaterialLibrary } from '../visual/material-lib';
-import { CYAN } from '../visual/material-lib';
+const MAGNET_CYAN: [number, number, number, number] = [0.475, 0.808, 0.753, 1];
 import { attachMesh } from '../visual/model-kit';
 import { GeometryBuilder } from '../visual/geo-builder';
 
@@ -37,7 +37,7 @@ export class MagnetCore {
         body.layer = Layers.Enum.DEFAULT;
         body.setParent(this.shell);
         // 用自发光球体：磁核要在任何角度都亮
-        attachMesh(body, utils.createMesh(primitives.sphere(0.30, { segments: 20 })), lib.glow(CYAN, 2.2), false);
+        attachMesh(body, utils.createMesh(primitives.sphere(0.30, { segments: 20 })), lib.glow(MAGNET_CYAN, 2.2), false);
         // 内核一点白，避免整团糊成一个色块
         const core = new Node('inner');
         core.layer = Layers.Enum.DEFAULT;
@@ -58,7 +58,7 @@ export class MagnetCore {
         const fm = new GeometryBuilder();
         fm.add({ geometry: primitives.torus(1, 0.024, { radialSegments: 6, tubularSegments: 56 }) });
         fm.add({ geometry: primitives.torus(0.90, 0.010, { radialSegments: 6, tubularSegments: 56 }) });
-        attachMesh(this.fieldNode, fm.build(), lib.glow(CYAN, 1.25), false);
+        attachMesh(this.fieldNode, fm.build(), lib.glow(MAGNET_CYAN, 1.25), false);
     }
 
     private makeRing(name: string, lib: MaterialLibrary, radius: number, tube: number): Node {

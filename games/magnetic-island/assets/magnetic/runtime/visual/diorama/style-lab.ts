@@ -88,9 +88,9 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     if (towerNode) {
         towerNode.setParent(towerRoot);
         towerNode.setPosition(0, 0, 0);
-        towerNode.setScale(0.82, 0.82, 0.82);
+        towerNode.setScale(0.68, 0.68, 0.68);
         for (const renderer of towerNode.getComponentsInChildren(MeshRenderer)) {
-            renderer.setMaterial(lib.hero(), 0);
+            renderer.setMaterial(lib.heroSoft(), 0);
         }
     } else {
         const height = TOWER_HEIGHT * 0.56;
@@ -125,9 +125,9 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
 
     // 齿轮平放在草地上，读成机械零件而不是立起来的花。
     const gearSpecs: Array<[number, number, number, number]> = [
-        [0.62, 1.15, 1.55, 12],
-        [1.62, 0.55, 1.20, 28],
-        [0.25, 2.15, 0.85, -16],
+        [0.62, 1.15, 1.20, 12],
+        [1.62, 0.55, 0.95, 28],
+        [0.25, 2.15, 0.68, -16],
     ];
     let gearKitUsed = false;
     for (const [x, z, scale, yaw] of gearSpecs) {
@@ -163,22 +163,22 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     // 蓝绿色灌木丛：参考图里岛面右侧的“低多边形芽团”。
     const bush = new GeometryBuilder();
     const bushClusters: Array<[number, number, number]> = [
-        [2.05, 1.55, 0.30],
-        [2.48, 1.10, 0.22],
-        [-2.15, 1.45, 0.24],
-        [1.72, 2.30, 0.18],
+        [2.05, 1.55, 0.24],
+        [2.48, 1.10, 0.18],
+        [-2.15, 1.45, 0.20],
+        [1.72, 2.30, 0.15],
     ];
     for (const [bx, bz, bs] of bushClusters) {
         bush.add({ geometry: primitives.sphere(1, { segments: 6 }), position: v(bx - bs * 0.5, 0.18 + bs * 0.55, bz), scale: v(bs * 0.9, bs * 0.85, bs * 0.9) });
         bush.add({ geometry: primitives.sphere(1, { segments: 6 }), position: v(bx + bs * 0.45, 0.18 + bs * 0.50, bz + bs * 0.2), scale: v(bs * 0.75, bs * 0.80, bs * 0.75) });
         bush.add({ geometry: primitives.sphere(1, { segments: 6 }), position: v(bx, 0.18 + bs * 0.85, bz - bs * 0.35), scale: v(bs * 0.60, bs * 0.65, bs * 0.60) });
     }
-    meshNode(island, '风格灌木', bush.build(), lib.enamel([0.26, 0.63, 0.59, 1]));
+    meshNode(island, '风格灌木', bush.build(), lib.enamel([0.46, 0.82, 0.78, 1]));
     const bushTips = new GeometryBuilder();
     for (const [bx, bz, bs] of bushClusters) {
         bushTips.add({ geometry: primitives.sphere(1, { segments: 6 }), position: v(bx, 0.18 + bs * 1.05, bz + bs * 0.1), scale: v(bs * 0.34, bs * 0.30, bs * 0.34) });
     }
-    meshNode(island, '风格灌木尖', bushTips.build(), lib.enamel([0.38, 0.76, 0.71, 1]));
+    meshNode(island, '风格灌木尖', bushTips.build(), lib.enamel([0.58, 0.90, 0.85, 1]));
 
     // 几块扁平石板，给草面一点硬边参照。
     const stones = new GeometryBuilder();
@@ -188,10 +188,17 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     }
     meshNode(island, '风格石板', stones.build(), lib.flat([...hexToSrgb(VISUAL_PALETTE.rockLit)] as [number, number, number, number]));
 
+    // 参考图左前方的纯青小方块。
+    const cube = new GeometryBuilder();
+    cube.add({ geometry: primitives.box({ width: 0.40, height: 0.38, length: 0.40 }), position: v(0, 0.19, 0) });
+    const cubeNode = meshNode(island, '风格青方块', cube.build(), lib.enamel([0.55, 0.88, 0.84, 1]));
+    cubeNode.setPosition(-1.95, 0.185, 0.62);
+    cubeNode.setRotationFromEuler(0, -14, 0);
+
     const crateSpecs: Array<[number, number, CrateVariant, number, number]> = [
-        [-0.48, 0.72, 'teal', -22, 1.22],
-        [1.72, 0.92, 'cream', 18, 1.10],
-        [-1.78, -1.02, 'coral', 34, 0.92],
+        [-0.48, 0.72, 'teal', -22, 0.85],
+        [1.72, 0.92, 'cream', 18, 0.78],
+        [-1.78, -1.02, 'coral', 34, 0.70],
     ];
     for (let i = 0; i < crateSpecs.length; i += 1) {
         const [x, z, variant, yaw, scale] = crateSpecs[i];
@@ -220,21 +227,21 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     // 参考图前景的小水桶：青釉桶身 + 黄铜箍，给草面一个圆润的小体块。
     const bucket = new GeometryBuilder();
     bucket.add({ geometry: primitives.cylinder(0.17, 0.14, 0.26, { radialSegments: 12 }), position: v(0, 0.13, 0) });
-    const bucketNode = meshNode(island, '风格水桶', bucket.build(), lib.enamel([0.34, 0.72, 0.70, 1]));
+    const bucketNode = meshNode(island, '风格水桶', bucket.build(), lib.enamel([0.55, 0.88, 0.84, 1]));
     bucketNode.setPosition(1.86, 0.185, 1.62);
-    bucketNode.setScale(1.25, 1.25, 1.25);
+    bucketNode.setScale(1.15, 1.15, 1.15);
     const bucketBands = new GeometryBuilder();
     bucketBands.add({ geometry: primitives.cylinder(0.178, 0.178, 0.035, { radialSegments: 12 }), position: v(0, 0.24, 0) });
     bucketBands.add({ geometry: primitives.cylinder(0.150, 0.150, 0.025, { radialSegments: 12 }), position: v(0, 0.045, 0) });
     const bucketBandNode = meshNode(island, '风格水桶箍', bucketBands.build(), lib.brass(1));
     bucketBandNode.setPosition(1.86, 0.185, 1.62);
-    bucketBandNode.setScale(1.25, 1.25, 1.25);
+    bucketBandNode.setScale(1.15, 1.15, 1.15);
     shadowDisc(island, lib, 1.86, 1.62, 0.26, 0.24, 0.12);
 
     // 斜靠在塔边的青色搪瓷板：参考图左侧的“拆下来的零件”叙事。
     const panel = new GeometryBuilder();
     panel.add({ geometry: primitives.box({ width: 0.62, height: 0.46, length: 0.05 }), position: v(0, 0.23, 0) });
-    const panelNode = meshNode(island, '风格搪瓷板', panel.build(), lib.enamel([0.34, 0.72, 0.70, 1]));
+    const panelNode = meshNode(island, '风格搪瓷板', panel.build(), lib.enamel([0.55, 0.88, 0.84, 1]));
     panelNode.setPosition(-1.10, 0.185, 1.45);
     panelNode.setRotationFromEuler(-14, 28, -8);
     const panelFrame = new GeometryBuilder();

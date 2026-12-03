@@ -28,8 +28,8 @@ PREVIEW_DIR = os.path.join(REPO_ROOT, "docs", "superpowers", "specs", "assets", 
 PREVIEW_PATH = os.path.join(PREVIEW_DIR, "tower.png")
 
 P = kit.PALETTE
-BODY = 0.82
-BODY_H = 2.75
+BODY = 0.74
+BODY_H = 3.15
 PLINTH_H = 0.18
 TOP_Z = PLINTH_H + BODY_H
 
@@ -66,18 +66,18 @@ def main() -> None:
     parts = []
 
     # 石基与一级台阶。
-    parts.append(add_box("石基", (1.18, 1.18, PLINTH_H), (0.0, 0.0, PLINTH_H / 2), "#C7A46D", bevel=0.018))
-    parts.append(add_box("台阶", (1.36, 0.30, 0.08), (0.0, -0.84, 0.04), "#A98655", bevel=0.012))
+    parts.append(add_box("石基", (0.98, 0.98, PLINTH_H), (0.0, 0.0, PLINTH_H / 2), "#C7A46D", bevel=0.018))
+    parts.append(add_box("台阶", (1.12, 0.30, 0.08), (0.0, -0.84, 0.04), "#A98655", bevel=0.012))
 
     # 奶油主体。
-    parts.append(add_box("塔身", (BODY, BODY, BODY_H), (0.0, 0.0, PLINTH_H + BODY_H / 2), "#FBF4E2"))
+    parts.append(add_box("塔身", (BODY, BODY, BODY_H), (0.0, 0.0, PLINTH_H + BODY_H / 2), "#FFFDF2"))
 
     # 下段/上段青色搪瓷带，留出中段奶油。
-    parts.append(add_box("下青带", (BODY + 0.02, BODY + 0.02, 0.70), (0.0, 0.0, PLINTH_H + 0.35), "#63C0CE"))
-    parts.append(add_box("上青带", (BODY + 0.02, BODY + 0.02, 0.64), (0.0, 0.0, PLINTH_H + BODY_H - 0.32), "#63C0CE"))
+    parts.append(add_box("下青带", (BODY + 0.06, BODY + 0.06, 0.70), (0.0, 0.0, PLINTH_H + 0.35), "#63C0CE"))
+    parts.append(add_box("上青带", (BODY + 0.06, BODY + 0.06, 0.64), (0.0, 0.0, PLINTH_H + BODY_H - 0.32), "#63C0CE"))
     # 腰线与檐口。
     for z in (PLINTH_H + 0.03, PLINTH_H + 0.72, PLINTH_H + BODY_H - 0.64, PLINTH_H + BODY_H - 0.03):
-        parts.append(add_box("腰线", (BODY + 0.08, BODY + 0.08, 0.055), (0.0, 0.0, z), "#EFC56E"))
+        parts.append(add_box("腰线", (BODY + 0.10, BODY + 0.10, 0.055), (0.0, 0.0, z), "#EFC56E"))
 
     # 四角奶油转角柱，稍微出挑。
     for sx in (-1, 1):
@@ -86,7 +86,7 @@ def main() -> None:
                 f"转角柱-{sx}-{sy}",
                 (0.115, 0.115, BODY_H + 0.02),
                 (sx * (BODY / 2 - 0.020), sy * (BODY / 2 - 0.020), PLINTH_H + BODY_H / 2),
-                "#FBF4E2",
+                "#FFFDF2",
                 bevel=0.010,
             ))
 
@@ -98,7 +98,7 @@ def main() -> None:
     for sy in (-1, 1):
         y = sy * (BODY / 2 + 0.020)
         parts.append(add_box("中窗套", (0.280, 0.018, 0.58),
-                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + 1.34), "#FBF4E2"))
+                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + 1.34), "#FFFDF2"))
         parts.extend(add_arch("中拱窗", 0.210, 0.46, 0.030,
                               (0.0, y, PLINTH_H + 1.12), "#2E6F72"))
 
@@ -106,7 +106,7 @@ def main() -> None:
     for sy in (-1, 1):
         y = sy * (BODY / 2 + 0.020)
         parts.append(add_box("窗套", (0.30, 0.018, 0.36),
-                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + BODY_H - 0.38), "#FBF4E2"))
+                             (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + BODY_H - 0.38), "#FFFDF2"))
         parts.extend(add_arch("拱窗", 0.22, 0.30, 0.035,
                               (0.0, y, PLINTH_H + BODY_H - 0.56), "#2E6F72"))
     # 侧面窄窗。
@@ -116,9 +116,9 @@ def main() -> None:
                              (x, 0.0, PLINTH_H + BODY_H - 0.48), "#2E6F72"))
 
     # 出檐 + 金四坡顶 + 尖饰。
-    parts.append(add_box("出檐", (1.46, 1.46, 0.07), (0.0, 0.0, TOP_Z + 0.035), "#EFC56E", bevel=0.015))
+    parts.append(add_box("出檐", (1.18, 1.18, 0.07), (0.0, 0.0, TOP_Z + 0.035), "#EFC56E", bevel=0.015))
     bpy.ops.mesh.primitive_cone_add(
-        vertices=4, radius1=1.02, radius2=0.0, depth=0.52,
+        vertices=4, radius1=0.86, radius2=0.0, depth=0.50,
         location=(0.0, 0.0, TOP_Z + 0.33), rotation=(0.0, 0.0, math.pi / 4),
     )
     roof = bpy.context.active_object
@@ -130,7 +130,7 @@ def main() -> None:
                                         location=(0.0, 0.0, TOP_Z + 0.62))
     finial = bpy.context.active_object
     finial.name = "尖饰"
-    kit.assign_color(finial, "#FBF4E2")
+    kit.assign_color(finial, "#FFFDF2")
     parts.append(finial)
 
     tower = kit.join_objects(parts, "tower")

@@ -640,7 +640,7 @@ export class GameBootstrap extends Component {
             // 主光：暖阳从右前上方照入。比原来更暖更亮一点，让黄铜出高光带
             light.node.setRotationFromEuler(-52, 28, 0);
             light.color = Color.fromHEX(new Color(), '#fff3dd');
-            light.illuminance = 52000;
+            light.illuminance = 40000;
             light.shadowEnabled = true;
             light.shadowPcf = 2; // Shadows.PCFType.SOFT
             light.shadowDistance = 18; // 收紧阴影范围，影子更清晰
@@ -664,7 +664,7 @@ export class GameBootstrap extends Component {
         const ambient = scene.globals.ambient;
         ambient.skyColor = new Vec4(...hexToSrgb(VISUAL_PALETTE.skyTop));
         ambient.groundAlbedo = new Vec4(...hexToSrgb(VISUAL_PALETTE.rockShade));
-        ambient.skyIllum = 26000;
+        ambient.skyIllum = 30000;
         // 天空球：运行时渐变贴图自发光，负缩放翻面。相机 pitch 25° 只看到地平线附近，
         // 渐变贴图把蓝→暖白的过渡压在球体下半段，屏幕上沿才不会变成一整条灰绿。
         const sky = new Node('天空');
@@ -679,7 +679,7 @@ export class GameBootstrap extends Component {
         skyMr.mesh = utils.createMesh(primitives.sphere(90, { segments: 32 }));
         skyMr.material = skyMat;
         sky.setScale(-1, -1, -1);
-        buildDioramaBackground(this.node, lib);
+        buildDioramaBackground(this.node, lib, this.art);
     }
 
     // ---------- 岛体：草顶、岩石锥底、草丛、小花、塔基底座、穹顶小屋、风机塔 ----------

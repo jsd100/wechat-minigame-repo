@@ -1,7 +1,9 @@
 // 360° 远景：高空云、远岛、云海。全部绕 Y 轴均布，不投影，不参与碰撞。
 // 云按“层”合并成单 Mesh：云海 1–2 个 draw call，避免几十个白球把包和批次吃光。
-import { Layers, Node, Vec3, primitives, utils } from 'cc';
+import { Layers, MeshRenderer, Node, Vec3, primitives, utils } from 'cc';
 import type { MaterialLibrary } from '../material-lib';
+import type { DioramaAssetKit } from './asset-kit';
+import { instantiateCloud } from './asset-kit';
 import { attachMesh } from '../model-kit';
 import { GeometryBuilder } from '../geo-builder';
 import { VISUAL_PALETTE } from '../../../core/visual-palette';
@@ -186,14 +188,46 @@ function buildCloudBank(parent: Node, lib: MaterialLibrary): void {
     attachMesh(parent, white.build(), lib.cloudTint('#FBF8E8'), false);
 }
 
-export function buildDioramaBackground(parent: Node, lib: MaterialLibrary): Node {
+/** 高空低模云：绕 Y 轴均匀布点，任意 yaw 都有 2–3 朵进画面。 */
+function buildClouds(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
+    if (!kit) return;
+    const specs: Array<[number, number, number, number, 'a' | 'b']> = [
+        [-2.6, 3.2, -16.0, 1.15, 'a'],
+        [2.8, 2.6, -17.0, 0.95, 'b'],
+        [2.6, 3.2, 16.0, 1.05, 'a'],
+        [-2.8, 2.6, 17.0, 0.90, 'b'],
+        [-16.0, 3.1, -2.6, 1.05, 'b'],
+        [16.0, 2.7, 2.4, 0.95, 'a'],
+        [-15.0, 2.8, 3.0, 0.90, 'a'],
+        [15.0, 3.2, -2.8, 1.00, 'b'],
+        [-11.0, 3.0, -11.0, 1.00, 'a'],
+        [11.0, 2.8, -11.0, 0.90, 'b'],
+        [-11.0, 2.7, 11.0, 0.95, 'b'],
+        [11.0, 3.1, 11.0, 1.00, 'a'],
+    ];
+    for (const [x, y, z, scale, variant] of specs) {
+        const cloud = instantiateCloud(kit, variant);
+        if (!cloud) continue;
+        cloud.name = `高空云-${variant}`;
+        cloud.setParent(parent);
+        cloud.setPosition(x, y, z);
+        cloud.setRotationFromEuler(0, Math.atan2(x, z) * 180 / Math.PI + 18, 0);
+        cloud.setScale(scale, scale, scale);
+        for (const renderer of cloud.getComponentsInChildren(MeshRenderer)) {
+            renderer.setMaterial(lib.cloudSoft('#FFFDF2'), 0);
+            renderer.shadowCastingMode = 0;
+            renderer.receiveShadow = 0;
+        }
+    }
+}
+
+export function buildDioramaBackground(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null = null): Node {
     const host = new Node('DioramaBackground');
     host.layer = Layers.Enum.DEFAULT;
     host.setParent(parent);
     const rnd = seeded(97);
 
-    // 背景云/远岛先关闭：低模云团和锥台远岛在当前取景下会读成“漂浮木桩/白纸”，
-    // 等云和远岛的形体语言单独验证通过后再接回来。
+    buildClouds(host, lib, kit);
 
     // 中远岛：12 个，高度从云海里冒出来，不飘在天上；任何 yaw 至少看见 2–3 个。
     const midCount = 0;
