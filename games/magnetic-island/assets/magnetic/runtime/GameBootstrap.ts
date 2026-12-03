@@ -232,6 +232,8 @@ export class GameBootstrap extends Component {
                 saveSettings(this.settings);
             },
         });
+        // 从关卡退回首页时装饰件已在进关时销毁，这里补回来
+        this.decorateHome();
     }
 
     /** 首页岛面上的静态零件：让“吸金属”这件事在一眼之内可读，不然首页就是一块空草地。 */
@@ -283,11 +285,34 @@ export class GameBootstrap extends Component {
             onUndo: () => {},
             onReset: () => this.restartSuck(),
             onToggleMode: () => {},
-            onNextLevel: () => this.restartSuck(),
+            onNextLevel: () => this.advanceLevel(),
+            onHome: () => this.backHome(),
         });
         this.hud.setFlowMode();
         this.setupCamera('suck');
         this.mountSuckScene(level);
+        this.exposeDebug();
+    }
+
+    /** 结算面板的主按钮：中间关进下一关，最后一关回首页。 */
+    private advanceLevel(): void {
+        if (this.levelIndex >= SUCK_LEVELS.length - 1) { this.backHome(); return; }
+        this.enterLevel(this.levelIndex + 1);
+    }
+
+    /** 关卡内“首页”：清掉关卡内容与 HUD，把岛恢复原位，再切回首页取景。 */
+    private backHome(): void {
+        if (!this.lib) return;
+        this.homeSpin = false;
+        this.suck?.dispose();
+        this.islandRoot?.setPosition(0, 0, 0);
+        this.islandRoot?.setRotationFromEuler(0, 0, 0);
+        this.islandRoot?.setScale(1, 1, 1);
+        this.hud?.hideResult();
+        this.hud?.node.destroy();
+        this.hud = null;
+        this.setupCamera('home');
+        this.showHome();
         this.exposeDebug();
     }
 
@@ -359,7 +384,9 @@ export class GameBootstrap extends Component {
             progress: (t) => this.hud?.setProgress(t),
             hint: (t) => this.hud?.setHint(t),
             result: (title, body, stars) => {
-                this.hud?.showResult(title, body, false);
+                const last = this.levelIndex >= SUCK_LEVELS.length - 1;
+                this.hud?.setNextLabel(last ? '回到首页' : '下一关');
+                this.hud?.showResult(title, body, true);
                 this.unlockAfterClear(stars);
             },
         }, this.sfx ?? undefined, this.islandRoot);
@@ -615,26 +642,25 @@ export class GameBootstrap extends Component {
         this.buildCloudSea(lib);
     }
 
-    /** 岛下的云海：一层扁球云团。没有它，浮岛只是悬在纯色天空里，浮空感立不住。 */
+    /** 岛下的云海：一层很扁的云团，只在岛正下方托一下，不铺满天空。 */
     private buildCloudSea(lib: MaterialLibrary): void {
         const host = new Node('云海');
         host.layer = Layers.Enum.DEFAULT;
         host.setParent(this.node.scene);
-        // 偏冷的白，别用纯白：纯白在暖阳下会读成塑料球
-        const mat = lib.flat([0.918, 0.938, 0.972, 1]);
-        // 云只铺在岛下方一段距离，压得很扁（0.26），并且越靠外越低越低
+        // 带一点天色的白：纯白在暖阳下会读成塑料球
+        const mat = lib.flat([0.842, 0.900, 0.965, 1]);
+        // 压得很扁（0.17），越靠外越小越低，整体收在岛的正下方
         const puffs: Array<[number, number, number, number]> = [
-            [-0.4, -5.0, 0.2, 2.1], [2.6, -5.4, 1.7, 1.7], [-3.0, -5.6, 1.1, 1.6],
-            [1.4, -6.1, -2.2, 2.2], [-1.8, -6.4, -3.0, 1.9], [4.6, -5.9, -0.6, 1.4],
-            [-4.8, -6.2, -1.4, 1.5], [0.6, -7.2, -0.8, 2.6], [-3.4, -7.8, 3.4, 1.8],
-            [3.8, -8.0, -3.4, 2.0], [6.0, -6.6, 2.4, 1.3], [-6.2, -7.0, 2.0, 1.4],
+            [-0.3, -4.3, 0.1, 1.9], [2.4, -4.6, 1.4, 1.5], [-2.6, -4.7, 1.0, 1.4],
+            [1.2, -5.1, -1.9, 1.7], [-1.6, -5.3, -2.4, 1.5], [3.9, -5.0, -0.4, 1.2],
+            [-4.0, -5.2, -1.0, 1.2],
         ];
         for (const [x, y, z, r] of puffs) {
             const n = new Node('云团');
             n.layer = Layers.Enum.DEFAULT;
             n.setParent(host);
             n.setPosition(x, y, z);
-            n.setScale(r, r * 0.26, r);
+            n.setScale(r, r * 0.17, r);
             attachMesh(n, utils.createMesh(primitives.sphere(1, { segments: 14 })), mat, false);
         }
     }

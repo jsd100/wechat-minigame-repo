@@ -14,6 +14,8 @@ export interface HudCallbacks {
     onReset(): void;
     onToggleMode(): void;
     onNextLevel(): void;
+    /** 从关卡回到首页。不传则该按钮不出现。 */
+    onHome?(): void;
 }
 
 const INK = '#4a3a2a';
@@ -41,6 +43,8 @@ export class HudController extends Component {
     private resultTitle: Label | null = null;
     private resultBody: Label | null = null;
     private nextButton: Node | null = null;
+    private nextLabel: Label | null = null;
+    private homeButton: Node | null = null;
     private callbacks: HudCallbacks | null = null;
     private busy = false;
 
@@ -85,9 +89,14 @@ export class HudController extends Component {
         this.progressLabel = this.label('', 24, INK_SOFT);
         this.pin(this.progressLabel.node, { top: 258, centerX: true });
 
-        // 左上角：重开（低权重）
-        const reset = this.button('重开', CREAM, INK, () => this.callbacks?.onReset(), 112, 60, 22);
-        this.pin(reset.node, { top: 196, left: 28 });
+        // 左上角：返回首页 + 重开（低权重，不抢场景）
+        if (this.callbacks?.onHome) {
+            const home = this.button('‹ 首页', CREAM, INK, () => this.callbacks?.onHome?.(), 112, 60, 22);
+            this.homeButton = home.node;
+            this.pin(home.node, { top: 196, left: 24 });
+        }
+        const reset = this.button('重开', CREAM, INK, () => this.callbacks?.onReset(), 96, 60, 22);
+        this.pin(reset.node, { top: 196, left: this.callbacks?.onHome ? 148 : 28 });
 
         // 底部：只留一个“撤销”。装入即判定，不再需要“启动”
         const undo = this.button('撤销', CREAM, INK, () => this.callbacks?.onUndo(), 148, 76, 26);
@@ -154,7 +163,9 @@ export class HudController extends Component {
         this.resultBody.node.setParent(this.resultRoot);
         this.resultBody.node.setPosition(0, 0, 0);
         this.resultBody.horizontalAlign = Label.HorizontalAlign.CENTER;
-        this.nextButton = this.button('下一关', CORAL, '#fffaf0', () => this.callbacks?.onNextLevel(), 240, 92, 32).node;
+        const next = this.button('下一关', CORAL, '#fffaf0', () => this.callbacks?.onNextLevel(), 240, 92, 32);
+        this.nextButton = next.node;
+        this.nextLabel = next.label;
         this.nextButton.setParent(this.resultRoot);
         this.nextButton.setPosition(0, -150, 0);
         this.resultRoot.active = false;
@@ -351,6 +362,11 @@ export class HudController extends Component {
         if (this.resultBody) this.resultBody.string = body;
         if (this.nextButton) this.nextButton.active = showNext;
         this.resultRoot.active = true;
+    }
+
+    /** 结算面板主按钮的文案（最后一关是“回到首页”，中间关是“下一关”）。 */
+    setNextLabel(text: string): void {
+        if (this.nextLabel) this.nextLabel.string = text;
     }
 
     hideResult(): void { if (this.resultRoot) this.resultRoot.active = false; }

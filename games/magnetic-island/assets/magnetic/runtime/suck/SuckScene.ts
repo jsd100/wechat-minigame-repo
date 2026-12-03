@@ -134,6 +134,8 @@ export class SuckScene extends Component {
         this.items = [];
         this.root?.destroy();
         this.root = null;
+        // 磁核挂在 parent 上（不随 root 一起销毁），回首页时必须单独收掉，否则会留在岛中央
+        this.core?.node.destroy();
         this.core = null;
     }
 
