@@ -1,0 +1,114 @@
+// `diorama-lit` 材质的运行时封装。
+// 只暴露低模粉彩需要的几种预设：实色、英雄件顶点色、天空、云、发光、雾参数。
+import { EffectAsset, Material, Vec4 } from 'cc';
+import type { IMaterialInfo } from 'cc';
+import { VISUAL_PALETTE } from '../../../core/visual-palette';
+
+export interface DioramaMaterialOptions {
+    /** 使用 COLOR_0：RGB 反照率，A 烘焙 AO。 */
+    vertexColor?: boolean;
+    /** 是否让顶点色 A 参与 AO；默认 true。 */
+    ao?: boolean;
+    /** 走 transparent technique。 */
+    transparent?: boolean;
+    /** 跳过光照，只输出主色（天空、云、发光）。 */
+    unlit?: boolean;
+    /** 主色 alpha；透明材质用。 */
+    alpha?: number;
+    /** 需要独占材质时传唯一 key（例如可高亮的零件）。 */
+    cacheKey?: string;
+}
+
+export interface DioramaMaterialLibrary {
+    lit(colorHex: string, options?: DioramaMaterialOptions): Material;
+    hero(): Material;
+    sky(): Material;
+    cloud(alpha?: number): Material;
+    glow(colorHex: string, intensity?: number): Material;
+    fog(material: Material): Material;
+}
+
+const SHADE_TINT = '#6E8F8C';
+const LIGHT_TINT = '#FFF1D6';
+const AMBIENT_SKY = '#BFE3E6';
+const AMBIENT_GROUND = '#E8D9B8';
+const FOG_START = 28;
+const FOG_END = 75;
+
+export function srgbToLinear(channel: number): number {
+    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+}
+
+export function hexToLinear(hex: string, alpha = 1): [number, number, number, number] {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16) / 255;
+    const g = parseInt(h.slice(2, 4), 16) / 255;
+    const b = parseInt(h.slice(4, 6), 16) / 255;
+    return [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b), alpha];
+}
+
+export function rgbaToHex(color: [number, number, number, number]): string {
+    const to = (v: number): string => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0');
+    return `#${to(color[0])}${to(color[1])}${to(color[2])}`;
+}
+
+export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibrary {
+    const cache = new Map<string, Material>();
+    const memo = (key: string, make: () => Material): Material => {
+        let m = cache.get(key);
+        if (!m) { m = make(); cache.set(key, m); }
+        return m;
+    };
+
+    const make = (colorHex: string, options: DioramaMaterialOptions = {}): Material => {
+        const defines: Record<string, boolean> = {};
+        if (options.vertexColor) defines.USE_VERTEX_COLOR = true;
+        if (options.unlit) defines.USE_UNLIT = true;
+        const m = new Material();
+        m.initialize({
+            effectAsset: effect,
+            technique: options.transparent ? 1 : 0,
+            defines,
+        } as unknown as IMaterialInfo);
+
+        const [r, g, b] = hexToLinear(colorHex);
+        m.setProperty('mainColor', new Vec4(r, g, b, options.alpha ?? 1));
+        m.setProperty('shadeTint', new Vec4(...hexToLinear(SHADE_TINT)));
+        m.setProperty('lightColor', new Vec4(...hexToLinear(LIGHT_TINT)));
+        m.setProperty('ambientSky', new Vec4(...hexToLinear(AMBIENT_SKY)));
+        m.setProperty('ambientGround', new Vec4(...hexToLinear(AMBIENT_GROUND)));
+        m.setProperty('fogColor', new Vec4(...hexToLinear(VISUAL_PALETTE.fog)));
+        m.setProperty('lightDir', new Vec4(0.35, 0.8, 0.45, 0));
+        m.setProperty('fogStart', FOG_START);
+        m.setProperty('fogEnd', FOG_END);
+        m.setProperty('aoStrength', options.ao === false ? 0 : 1);
+        m.setProperty('useVertexColor', options.vertexColor ? 1 : 0);
+        return m;
+    };
+
+    return {
+        lit: (colorHex, options = {}) => {
+            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.alpha ?? 1}`;
+            const key = options.cacheKey ? `${base}:${options.cacheKey}` : base;
+            return memo(key, () => make(colorHex, options));
+        },
+        hero: () => memo('hero', () => make('#FFFFFF', { vertexColor: true, ao: true })),
+        sky: () => memo('sky', () => make(VISUAL_PALETTE.skyTop, { unlit: true, ao: false })),
+        cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => make('#FFFFFF', { transparent: true, unlit: true, ao: false, alpha })),
+        glow: (colorHex, intensity = 2.2) => {
+            const key = `glow:${colorHex}:${intensity}`;
+            return memo(key, () => {
+                const m = make(colorHex, { unlit: true, ao: false });
+                const [r, g, b] = hexToLinear(colorHex);
+                m.setProperty('mainColor', new Vec4(r * intensity, g * intensity, b * intensity, 1));
+                return m;
+            });
+        },
+        fog: (material) => {
+            material.setProperty('fogColor', new Vec4(...hexToLinear(VISUAL_PALETTE.fog)));
+            material.setProperty('fogStart', FOG_START);
+            material.setProperty('fogEnd', FOG_END);
+            return material;
+        },
+    };
+}

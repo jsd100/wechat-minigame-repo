@@ -1,6 +1,8 @@
 // 材质库：加载贴图，构建共享 PBR 材质（黄铜 / 釉面搪瓷 / 草地 / 岩石 / 自发光）。
 import { AssetManager, EffectAsset, ImageAsset, Material, Texture2D, TextureCube, Vec3, Vec4, assetManager, gfx, resources } from "cc";
 import type { IMaterialInfo } from "cc";
+import { VISUAL_PALETTE } from "../../core/visual-palette";
+import { createDioramaMaterials, rgbaToHex, type DioramaMaterialLibrary } from "./diorama/material";
 
 export const ENAMEL = {
     cream: [0.961, 0.937, 0.863, 1] as [number, number, number, number],
@@ -16,6 +18,10 @@ export interface TextureSet { grass: Texture2D | null; rock: Texture2D | null; b
 export interface MaterialLibrary {
     textures: TextureSet;
     standard: EffectAsset | null;
+    /** 自定义 diorama-lit 是否加载成功；false 时所有材质退回哑光 standard。 */
+    diorama: boolean;
+    /** 英雄件：顶点色反照率 + 顶点色 A 烘焙 AO。 */
+    hero(): Material;
     /** 拉丝黄铜，高金属度。 */
     brass(tiling?: number, uniqueKey?: string): Material;
     /** 背景黄铜：机器山等不可操作的装饰件，比可操作零件更暗更哑。 */
@@ -143,11 +149,25 @@ function lerp3(a: [number, number, number], b: [number, number, number], t: numb
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
+function loadDioramaEffect(): Promise<EffectAsset | null> {
+    return new Promise((resolve) => {
+        resources.load('effects/diorama-lit', EffectAsset, (err: Error | null, asset: EffectAsset) => {
+            if (err || !asset) {
+                console.warn('[magnetic] diorama-lit 加载失败，材质退回哑光 standard', err?.message ?? '');
+                resolve(null);
+                return;
+            }
+            resolve(asset);
+        });
+    });
+}
+
 export async function loadMaterials(standard: EffectAsset | null): Promise<MaterialLibrary> {
-    const [grass, rock, brass, tuft, cloud] = await Promise.all([
+    const [grass, rock, brass, tuft, cloud, effect] = await Promise.all([
         loadTexture('textures/grass'), loadTexture('textures/rock'), loadTexture('textures/brass'), loadTexture('textures/grass-tuft'),
-        loadTexture('textures/cloud'),
+        loadTexture('textures/cloud'), loadDioramaEffect(),
     ]);
+    const diorama: DioramaMaterialLibrary | null = effect ? createDioramaMaterials(effect) : null;
     const cache = new Map<string, Material>();
     const spriteCache = new Map<string, Material>();
     const memo = (key: string, make: () => Material): Material => {
@@ -155,82 +175,57 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         if (!m) { m = make(); cache.set(key, m); }
         return m;
     };
+    const fallback = (color: [number, number, number, number], roughness = 1): Material => {
+        const m = makeMaterial(standard, {});
+        m.setProperty('mainColor', new Vec4(color[0], color[1], color[2], color[3]));
+        m.setProperty('metallic', 0);
+        m.setProperty('roughness', roughness);
+        m.setProperty('specularIntensity', 0);
+        return m;
+    };
+    const hex = (color: [number, number, number, number]): string => rgbaToHex(color);
+
     return {
         textures: { grass, rock, brass, tuft, cloud },
         standard,
-        // 抛光黄铜：不用带锈色的贴图（会让塔架读成深棕木头），纯金色 + 低粗糙度高光 + 少量自发光提亮背光面。
-        // 注意：当前运行环境里引擎的环境反射不生效（天空盒环境图 / 反射探针烘焙图都试过），金属度不能高，否则发黑。
-        brass: (_t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : 'brass', () => {
-            // 手绘金箔贴图：拉丝高光已经画在图上，材质只负责"亮"。
-            // mainColor 必须是纯白——它会和贴图相乘，染成暖色会把贴图压成土黄
-            // 试过铺 512 的金箔贴图：齿轮只有 0.1 米，贴图缩到几个像素就只剩噪点，
-            // 整座岛读成生锈铁皮。小件必须靠纯色 + 高光，贴图只能给大面积用。
-            const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.36);
-            m.setProperty('metallic', 0.0); // 环境反射不生效，金属度必须为 0
-            m.setProperty('specularIntensity', 1.2);
-            m.setProperty('mainColor', new Vec4(0.937, 0.769, 0.447, 1));
-            m.setProperty('emissive', new Vec4(0.26, 0.16, 0.05, 1));
-            m.setProperty('emissiveScale', new Vec3(0.13, 0.13, 0.13));
-            return m;
-        }),
-        brassDim: (t = 2) => memo(`brass-dim:${t}`, () => {
-            const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.62);
-            m.setProperty('metallic', 0);
-            m.setProperty('specularIntensity', 0.4);
-            m.setProperty('mainColor', new Vec4(0.706, 0.573, 0.369, 1));
-            return m;
-        }),
-        enamel: (color) => {
-            const m = makeMaterial(standard, {});
-            m.setProperty('mainColor', new Vec4(color[0], color[1], color[2], color[3]));
-            // 亮釉搪瓷：光滑漆面，靠环境图映出天空色的柔和高光
-            m.setProperty('roughness', 0.12);
-            m.setProperty('metallic', 0.0);
-            m.setProperty('specularIntensity', 1.0);
-            return m;
-        },
-        grass: () => memo('grass', () => {
-            // 低多边形路线：草地就是一块纯色。贴图在 400px 的岛面上只剩噪点，
-            // 而且会盖掉几何本身的明暗，反而更脏
-            const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.92);
-            m.setProperty('metallic', 0);
-            m.setProperty('mainColor', new Vec4(0.474, 0.706, 0.302, 1));
-            return m;
-        }),
-        rock: () => memo('rock', () => {
-            const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.82);
-            m.setProperty('metallic', 0);
-            m.setProperty('mainColor', new Vec4(0.741, 0.596, 0.404, 1));
-            return m;
-        }),
-        stone: () => memo('stone', () => {
-            // 岩层比岩石更亮一档，层与层之间靠明度差读出来，不靠贴图
-            const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.8);
-            m.setProperty('metallic', 0);
-            m.setProperty('mainColor', new Vec4(0.867, 0.757, 0.569, 1));
-            return m;
-        }),
+        diorama: !!diorama,
+        hero: () => memo('hero', () => diorama ? diorama.hero() : fallback([1, 1, 1, 1])),
+        brass: (_t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : 'brass', () => diorama
+            ? diorama.lit(VISUAL_PALETTE.brassGold, { ao: false, cacheKey: uniqueKey || undefined })
+            : fallback([0.914, 0.722, 0.361, 1])),
+        brassDim: (t = 2) => memo(`brass-dim:${t}`, () => diorama
+            ? diorama.lit(VISUAL_PALETTE.rockLit, { ao: false })
+            : fallback([0.706, 0.573, 0.369, 1])),
+        enamel: (color) => memo(`enamel:${hex(color)}`, () => diorama
+            ? diorama.lit(hex(color), { ao: false })
+            : fallback([color[0], color[1], color[2], color[3]], 0.9)),
+        grass: () => memo('grass', () => diorama
+            ? diorama.lit(VISUAL_PALETTE.grassLit, { ao: false })
+            : fallback([0.474, 0.706, 0.302, 1])),
+        rock: () => memo('rock', () => diorama
+            ? diorama.lit(VISUAL_PALETTE.rockMid, { ao: false })
+            : fallback([0.741, 0.596, 0.404, 1])),
+        stone: () => memo('stone', () => diorama
+            ? diorama.lit(VISUAL_PALETTE.rockLit, { ao: false })
+            : fallback([0.867, 0.757, 0.569, 1])),
         tuft: () => memo('tuft', () => {
+            if (diorama) return diorama.lit(VISUAL_PALETTE.grassShade, { ao: false });
             const m = makeMaterial(standard, tuft ? { USE_ALBEDO_MAP: true, USE_ALPHA_TEST: true } : {});
-            m.setProperty('roughness', 0.9);
+            m.setProperty('roughness', 1);
             m.setProperty('metallic', 0);
+            m.setProperty('specularIntensity', 0);
             m.setProperty('alphaThreshold', 0.45);
             if (tuft) m.setProperty('mainTexture', tuft);
             else m.setProperty('mainColor', new Vec4(0.40, 0.70, 0.26, 1));
             return m;
         }),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => {
-            // 云是半透明贴片：alpha 走 mainColor.a，配 USE_TRANSPARENT 才会混色，
-            // 只开 USE_ALBEDO_MAP 的话 alpha 通道被当作 1，会画出白色方框
+            if (diorama) return diorama.cloud(alpha);
             const m = makeMaterial(standard, cloud ? { USE_ALBEDO_MAP: true, USE_TRANSPARENT: true } : {});
             m.setProperty('mainColor', new Vec4(1, 1, 1, alpha));
             m.setProperty('roughness', 1);
             m.setProperty('metallic', 0);
+            m.setProperty('specularIntensity', 0);
             if (cloud) m.setProperty('mainTexture', cloud);
             return m;
         }),
@@ -254,20 +249,21 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             });
             return m;
         },
-        glow: (color, intensity = 2.2) => memo(`glow:${color.join(',')}:${intensity}`, () => {
-            const m = makeMaterial(standard, {});
-            m.setProperty('mainColor', new Vec4(0.02, 0.05, 0.05, 1));
-            m.setProperty('emissive', new Vec4(color[0], color[1], color[2], 1));
-            m.setProperty('emissiveScale', new Vec3(color[0] * intensity, color[1] * intensity, color[2] * intensity));
-            return m;
-        }),
-        flat: (color) => memo(`flat:${color.join(',')}`, () => {
-            const m = makeMaterial(standard, {});
-            m.setProperty('mainColor', new Vec4(...color));
-            m.setProperty('roughness', 0.6);
-            m.setProperty('metallic', 0);
-            return m;
-        }),
+        glow: (color, intensity = 2.2) => memo(`glow:${hex(color)}:${intensity}`, () => diorama
+            ? diorama.glow(hex(color), intensity)
+            : (() => {
+                const m = makeMaterial(standard, {});
+                m.setProperty('mainColor', new Vec4(0.02, 0.05, 0.05, 1));
+                m.setProperty('metallic', 0);
+                m.setProperty('roughness', 1);
+                m.setProperty('specularIntensity', 0);
+                m.setProperty('emissive', new Vec4(color[0], color[1], color[2], 1));
+                m.setProperty('emissiveScale', new Vec3(color[0] * intensity, color[1] * intensity, color[2] * intensity));
+                return m;
+            })()),
+        flat: (color) => memo(`flat:${hex(color)}`, () => diorama
+            ? diorama.lit(hex(color), { ao: false })
+            : fallback([color[0], color[1], color[2], color[3]], 0.9)),
     };
 }
 

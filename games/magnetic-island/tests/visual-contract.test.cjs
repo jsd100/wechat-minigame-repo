@@ -5,6 +5,7 @@ const root = process.env.MAGNETIC_TEST_DIR;
 const { VISUAL_PALETTE } = require(join(root, 'core/visual-palette.js'));
 const { CAMERA_CONFIG } = require(join(root, 'core/camera-config.js'));
 const { HERO_ASSETS, ITEM_VISUAL_SCALE } = require(join(root, 'core/visual-manifest.js'));
+const { readFileSync } = require('node:fs');
 
 test('色板：关键角色与参考图一致', () => {
     assert.equal(VISUAL_PALETTE.skyTop, '#9DD2DD');
@@ -31,4 +32,13 @@ test('英雄件清单：数量、预算、动态标记齐全', () => {
         assert.equal(typeof a.dynamic, 'boolean');
     }
     assert.ok(ITEM_VISUAL_SCALE >= 1.3 && ITEM_VISUAL_SCALE <= 1.6);
+});
+
+test('着色器：哑光、顶点色与雾', () => {
+    const src = readFileSync(join(__dirname, '../assets/resources/effects/diorama-lit.effect'), 'utf8');
+    assert.ok(src.includes('a_color'));
+    assert.ok(src.includes('cc_fog') || src.includes('fogColor'));
+    for (const banned of ['specular', 'metallic', 'envMap', 'rim']) {
+        assert.ok(!src.includes(banned), `着色器不得包含 ${banned}`);
+    }
 });

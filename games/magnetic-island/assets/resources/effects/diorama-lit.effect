@@ -1,0 +1,130 @@
+// 磁力浮岛 · 低模粉彩哑光着色器。
+// 只做三件事：half-Lambert 三段明暗、顶点色 AO、距离雾。
+// 不读取高光/金属/环境反射；这些会把低模拉回塑料玩具。
+CCEffect %{
+  techniques:
+  - name: opaque
+    passes:
+    - vert: diorama-vs:vert
+      frag: diorama-fs:frag
+      properties: &props
+        mainColor:      { value: [1, 1, 1, 1], linear: true, editor: { type: color } }
+        shadeTint:      { value: [0.431, 0.561, 0.549, 1], linear: true, editor: { type: color } }
+        lightDir:       { value: [0.35, 0.8, 0.45, 0] }
+        lightColor:     { value: [1, 0.945, 0.839, 1], linear: true, editor: { type: color } }
+        ambientSky:     { value: [0.749, 0.890, 0.902, 1], linear: true, editor: { type: color } }
+        ambientGround:  { value: [0.910, 0.851, 0.722, 1], linear: true, editor: { type: color } }
+        fogColor:       { value: [0.961, 0.969, 0.922, 1], linear: true, editor: { type: color } }
+        fogStart:       { value: 28.0 }
+        fogEnd:         { value: 75.0 }
+        aoStrength:     { value: 1.0 }
+        useVertexColor: { value: 0.0 }
+      depthStencilState:
+        depthTest: true
+        depthWrite: true
+      rasterizerState:
+        cullMode: back
+  - name: transparent
+    passes:
+    - vert: diorama-vs:vert
+      frag: diorama-fs:frag
+      properties: *props
+      depthStencilState:
+        depthTest: true
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: back
+}%
+
+CCProgram diorama-vs %{
+  precision highp float;
+  #include <legacy/input-standard>
+  #include <legacy/local-batch>
+  #include <builtin/uniforms/cc-global>
+
+  out vec3 v_normal;
+  out vec3 v_worldPos;
+  #if USE_VERTEX_COLOR
+    in vec4 a_color;
+    out vec4 v_color;
+  #endif
+
+  vec4 vert () {
+    StandardVertInput In;
+    CCVertInput(In);
+
+    mat4 matWorld;
+    CCGetWorldMatrix(matWorld);
+    vec4 world = matWorld * In.position;
+
+    v_worldPos = world.xyz;
+    v_normal = normalize((matWorld * vec4(In.normal, 0.0)).xyz);
+    #if USE_VERTEX_COLOR
+      v_color = a_color;
+    #endif
+
+    return cc_matProj * (cc_matView * matWorld) * In.position;
+  }
+}%
+
+CCProgram diorama-fs %{
+  precision highp float;
+  #include <legacy/output-standard>
+  #include <builtin/uniforms/cc-global>
+
+  in vec3 v_normal;
+  in vec3 v_worldPos;
+  #if USE_VERTEX_COLOR
+    in vec4 v_color;
+  #endif
+
+  uniform Diorama {
+    vec4 mainColor;
+    vec4 shadeTint;
+    vec4 lightColor;
+    vec4 ambientSky;
+    vec4 ambientGround;
+    vec4 fogColor;
+    vec4 lightDir;
+    float aoStrength;
+    float fogStart;
+    float fogEnd;
+    float useVertexColor;
+  };
+
+  vec4 frag () {
+    vec3 n = normalize(v_normal);
+
+    #if USE_UNLIT
+      vec3 color = mainColor.rgb;
+    #else
+      vec3 l = normalize(lightDir.xyz);
+      float ndl = dot(n, l) * 0.5 + 0.5;
+      float band = smoothstep(0.35, 0.65, ndl);
+      vec3 lit = mix(shadeTint.rgb, lightColor.rgb, band);
+      vec3 ambient = mix(ambientGround.rgb, ambientSky.rgb, n.y * 0.5 + 0.5);
+      vec3 color = mainColor.rgb * (lit * 0.72 + ambient * 0.50);
+    #endif
+
+    float ao = 1.0;
+    #if USE_VERTEX_COLOR
+      color *= mix(vec3(1.0), v_color.rgb, useVertexColor);
+      ao = mix(1.0, v_color.a, aoStrength);
+    #endif
+    color *= ao;
+
+    float dist = distance(v_worldPos, cc_cameraPos.xyz);
+    // fogColor is the palette fog tint; fogStart/fogEnd keep far islands readable.
+    float fogFactor = smoothstep(fogStart, fogEnd, dist);
+    color = mix(color, fogColor.rgb, fogFactor);
+
+    return CCFragOutput(vec4(color, mainColor.a));
+  }
+}%
