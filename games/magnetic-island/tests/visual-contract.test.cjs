@@ -42,3 +42,11 @@ test('着色器：哑光、顶点色与雾', () => {
         assert.ok(!src.includes(banned), `着色器不得包含 ${banned}`);
     }
 });
+
+test('Blender style kit 与色板一致', () => {
+    const src = readFileSync(join(__dirname, '../tools/blender/style_kit.py'), 'utf8');
+    const { VISUAL_PALETTE } = require(join(root, 'core/visual-palette.js'));
+    for (const hex of Object.values(VISUAL_PALETTE)) {
+        assert.ok(src.includes(hex), `style_kit.py 缺少 ${hex}`);
+    }
+});

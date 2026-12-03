@@ -1,0 +1,75 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "ae8e5b6c-9bbb-4e62-8c99-57a0d8d11165",
+  "files": [],
+  "subMetas": {
+    "53f7c": {
+      "importer": "gltf-mesh",
+      "uuid": "ae8e5b6c-9bbb-4e62-8c99-57a0d8d11165@53f7c",
+      "displayName": "",
+      "id": "53f7c",
+      "name": "gear-mesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 136
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8ee38": {
+      "importer": "gltf-scene",
+      "uuid": "ae8e5b6c-9bbb-4e62-8c99-57a0d8d11165@8ee38",
+      "displayName": "",
+      "id": "8ee38",
+      "name": "gear.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "ae8e5b6c-9bbb-4e62-8c99-57a0d8d11165@53f7c"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [],
+      "scenes": [
+        "ae8e5b6c-9bbb-4e62-8c99-57a0d8d11165@8ee38"
+      ]
+    }
+  }
+}
