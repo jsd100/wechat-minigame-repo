@@ -6,7 +6,9 @@
   "packages": {
     "wechatgame": {
       "appid": "wxfe75abd39720dee6",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "separateEngine": false,
+      "wasmSubpackage": false
     }
   }
 }

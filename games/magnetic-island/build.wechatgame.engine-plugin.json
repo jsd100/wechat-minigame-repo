@@ -1,0 +1,14 @@
+{
+  "platform": "wechatgame",
+  "outputName": "wechatgame-magnetic-plugin",
+  "buildPath": "project://build",
+  "debug": false,
+  "packages": {
+    "wechatgame": {
+      "appid": "wxfe75abd39720dee6",
+      "orientation": "portrait",
+      "separateEngine": true,
+      "wasmSubpackage": true
+    }
+  }
+}
