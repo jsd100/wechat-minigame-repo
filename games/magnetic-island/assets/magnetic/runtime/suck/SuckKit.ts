@@ -45,12 +45,13 @@ function buildGear(w: number, h: number): SuckMeshes {
     const b = new GeometryBuilder();
     const ink = new GeometryBuilder();
     const t = Math.max(0.06, h * 0.4);
-    // 躺平：齿轮面朝上，俯视时才是一整块圆，不然只看得见一条边
-    b.begin(v(0, 0, 0), v(-90, 0, 0));
+    // 斜立 72°：躺平的齿轮在俯视下只是一个圆盘，和“披萨”没区别；
+    // 立起来之后一整圈齿的轮廓露出来，隔着屏幕也能认出是齿轮
+    b.begin(v(0, 0, 0), v(-18, 0, 0));
     gear(b, w * 0.5, 16, t);
     b.end();
-    // 轴孔：贯穿的深色圆柱，齿轮中心不再是一坨实心黄铜
-    ink.add({ geometry: cyl(w * 0.10, w * 0.10, t * 1.9, 12) });
+    // 轴孔：沿齿轮轴向贯穿的深色圆柱
+    ink.add({ geometry: cyl(w * 0.10, w * 0.10, t * 1.9, 12), rotation: v(72, 0, 0) });
     return { brass: b.build(), enamel: null, ink: ink.build() };
 }
 function buildPanel(w: number, h: number, d: number): SuckMeshes {

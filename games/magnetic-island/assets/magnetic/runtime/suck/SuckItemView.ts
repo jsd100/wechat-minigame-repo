@@ -83,6 +83,9 @@ export class SuckItemView {
         this.sprite = spriteKeyFor(def);
         if (this.sprite) this.attachSprite(def, lib);
         else attachItemVisual(this.spin, def, lib);
+        // 视觉放大 1.3：俯视 30° 下 0.7 米的件在 600px 屏上只有 25px，放大才认得出是什么。
+        // 只放大视觉，吸附判定仍用 def.size，手感不变
+        this.spin.setScale(1.3, 1.3, 1.3);
         if (this.spinYaw) this.spin.setRotationFromEuler(0, this.spinYaw, 0);
     }
 

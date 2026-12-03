@@ -6,7 +6,7 @@ import { _decorator, Camera, Component, Node, screen, tween, Tween, Vec3 } from 
 const { ccclass } = _decorator;
 
 /** 俯仰角：24° 时岛面在屏幕上被压得太扁，抬到 30° 让浮岛摊开、可操作区域更大。 */
-const PITCH_DEG = 34;
+const PITCH_DEG = 30;
 /** 整屏横向滑动对应的旋转角度。 */
 const FULL_SWIPE_DEG = 150;
 /** 快速轻扫时把吸附方向往滑动方向推一下，避免回弹。 */
