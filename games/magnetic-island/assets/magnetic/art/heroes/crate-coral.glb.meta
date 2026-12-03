@@ -1,0 +1,75 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "631892c2-4411-4655-8e79-e62dc01d4252",
+  "files": [],
+  "subMetas": {
+    "e8737": {
+      "importer": "gltf-mesh",
+      "uuid": "631892c2-4411-4655-8e79-e62dc01d4252@e8737",
+      "displayName": "",
+      "id": "e8737",
+      "name": "crate-coral-mesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 244
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6648d": {
+      "importer": "gltf-scene",
+      "uuid": "631892c2-4411-4655-8e79-e62dc01d4252@6648d",
+      "displayName": "",
+      "id": "6648d",
+      "name": "crate-coral.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "631892c2-4411-4655-8e79-e62dc01d4252@e8737"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [],
+      "scenes": [
+        "631892c2-4411-4655-8e79-e62dc01d4252@6648d"
+      ]
+    }
+  }
+}

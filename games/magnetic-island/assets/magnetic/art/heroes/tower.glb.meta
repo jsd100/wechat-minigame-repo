@@ -1,0 +1,75 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "b21c5923-2827-4947-adc6-c98bbf770f33",
+  "files": [],
+  "subMetas": {
+    "cad16": {
+      "importer": "gltf-mesh",
+      "uuid": "b21c5923-2827-4947-adc6-c98bbf770f33@cad16",
+      "displayName": "",
+      "id": "cad16",
+      "name": "tower-mesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 682
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0f953": {
+      "importer": "gltf-scene",
+      "uuid": "b21c5923-2827-4947-adc6-c98bbf770f33@0f953",
+      "displayName": "",
+      "id": "0f953",
+      "name": "tower.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "b21c5923-2827-4947-adc6-c98bbf770f33@cad16"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [],
+      "scenes": [
+        "b21c5923-2827-4947-adc6-c98bbf770f33@0f953"
+      ]
+    }
+  }
+}

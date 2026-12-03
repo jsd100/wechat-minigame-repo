@@ -37,20 +37,31 @@ def make_mesh_object(name: str, verts, faces) -> bpy.types.Object:
 
 
 def build_body() -> bpy.types.Object:
+    """齿圈 + 内孔；不是实心圆盘，正面要能读出辐条和透空。"""
     profile = []
     for i in range(TEETH * 2):
         angle = 2.0 * math.pi * i / (TEETH * 2) + math.pi / (TEETH * 2)
         radius = R_TIP if i % 2 == 0 else R_ROOT
         profile.append((radius * math.cos(angle), radius * math.sin(angle)))
 
+    inner = []
+    r_inner = 0.24
+    for i in range(TEETH * 2):
+        angle = 2.0 * math.pi * i / (TEETH * 2) + math.pi / (TEETH * 2)
+        inner.append((r_inner * math.cos(angle), r_inner * math.sin(angle)))
+
     bm = bmesh.new()
-    bottom = [bm.verts.new((x, y, -THICK / 2.0)) for x, y in profile]
-    top = [bm.verts.new((x, y, THICK / 2.0)) for x, y in profile]
-    bm.faces.new(top)
-    bm.faces.new(list(reversed(bottom)))
+    bottom_outer = [bm.verts.new((x, y, -THICK / 2.0)) for x, y in profile]
+    top_outer = [bm.verts.new((x, y, THICK / 2.0)) for x, y in profile]
+    bottom_inner = [bm.verts.new((x, y, -THICK / 2.0)) for x, y in inner]
+    top_inner = [bm.verts.new((x, y, THICK / 2.0)) for x, y in inner]
     n = len(profile)
     for i in range(n):
-        bm.faces.new((bottom[i], bottom[(i + 1) % n], top[(i + 1) % n], top[i]))
+        j = (i + 1) % n
+        bm.faces.new((top_outer[i], top_outer[j], top_inner[j], top_inner[i]))
+        bm.faces.new((bottom_outer[j], bottom_outer[i], bottom_inner[i], bottom_inner[j]))
+        bm.faces.new((bottom_outer[i], bottom_outer[j], top_outer[j], top_outer[i]))
+        bm.faces.new((bottom_inner[j], bottom_inner[i], top_inner[i], top_inner[j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("gear-body-mesh")
     bm.to_mesh(mesh)
@@ -73,7 +84,7 @@ def build_body() -> bpy.types.Object:
 
 def build_hub() -> bpy.types.Object:
     segments = 12
-    radius = 0.15
+    radius = 0.11
     z = THICK / 2.0 + 0.0025
     verts = [(0.0, 0.0, z)]
     for i in range(segments):
@@ -90,7 +101,7 @@ def build_spokes() -> bpy.types.Object:
     for i in range(4):
         angle = math.pi / 2.0 * i + math.pi / 4.0
         half = 0.055
-        r0, r1 = 0.15, 0.32
+        r0, r1 = 0.11, 0.24
         points = [
             (r0 * math.cos(angle - half), r0 * math.sin(angle - half), z),
             (r1 * math.cos(angle - half), r1 * math.sin(angle - half), z),
@@ -109,10 +120,10 @@ def main() -> None:
     kit.assign_color(body, kit.PALETTE["brassGold"])
 
     hub = build_hub()
-    kit.assign_color(hub, kit.PALETTE["tealDeep"])
+    kit.assign_color(hub, kit.PALETTE["creamGold"])
 
     spokes = build_spokes()
-    kit.assign_color(spokes, kit.PALETTE["creamGold"])
+    kit.assign_color(spokes, kit.PALETTE["brassGold"])
 
     gear = kit.join_objects([body, hub, spokes], "gear")
     kit.shade_flat(gear)
@@ -120,8 +131,8 @@ def main() -> None:
 
     tris = kit.tri_count(gear)
     print(f"[gen_gear] GEAR_TRIS={tris} verts={len(gear.data.vertices)}")
-    if not (60 <= tris <= 140):
-        raise SystemExit(f"gear tri budget violated: {tris} not in 60..140")
+    if not (140 <= tris <= 280):
+        raise SystemExit(f"gear tri budget violated: {tris} not in 140..280")
 
     kit.export_glb(gear, GLB_PATH)
     print(f"[gen_gear] wrote {GLB_PATH}")

@@ -76,6 +76,7 @@ def build_top() -> bpy.types.Object:
     rings = [
         (1.25, 0.025, "grassLit"),
         (2.35, 0.01, "grassMid"),
+        (2.95, 0.005, "grassShade"),
         (R - 0.04, 0.0, "grassMid"),
     ]
     verts = [(0.0, 0.0, 0.02)]
@@ -90,7 +91,7 @@ def build_top() -> bpy.types.Object:
     lip_start = len(verts)
     for i in range(SEG):
         x, y, _ = verts[top_start + i]
-        verts.append((x * 0.985, y * 0.985, -0.36))
+        verts.append((x * 0.985, y * 0.985, -0.55))
 
     faces = []
     first = ring_starts[0]
@@ -129,14 +130,16 @@ def build_cliff() -> bpy.types.Object:
     rnd = random.Random(303)
     phase = rnd.random() * math.tau
     specs = [
-        (3.02, -0.30, "rockLit"),
-        (2.98, -0.62, "rockMid"),
-        (2.82, -0.94, "rockShade"),
-        (2.58, -1.26, "rockMid"),
-        (2.22, -1.58, "rockShade"),
-        (1.74, -1.90, "rockLit"),
-        (1.18, -2.16, "rockMid"),
-        (0.42, -2.48, "rockShade"),
+        (3.04, -0.34, "#D8BA82"),
+        (3.02, -0.64, "#C9A56A"),
+        (2.96, -0.98, "#A98048"),
+        (2.78, -1.32, "#D2AE72"),
+        (2.52, -1.66, "#B88F53"),
+        (2.18, -2.00, "#8E6A3C"),
+        (1.80, -2.36, "#C7A066"),
+        (1.36, -2.72, "#A17B45"),
+        (0.86, -3.08, "#7F5C35"),
+        (0.30, -3.42, "#6B4C2D"),
     ]
     verts = []
     starts = []
@@ -151,7 +154,7 @@ def build_cliff() -> bpy.types.Object:
             colors.append(color)
 
     apex = len(verts)
-    verts.append((0.0, 0.0, -2.56))
+    verts.append((0.0, 0.0, -3.52))
     colors.append("rockShade")
 
     faces = []
@@ -169,7 +172,7 @@ def build_cliff() -> bpy.types.Object:
     obj = make_object("cliff", verts, faces)
     attr = kit.ensure_color_attr(obj)
     for i, color in enumerate(colors):
-        r, g, b, a = kit.hex_to_rgba(P[color])
+        r, g, b, a = kit.hex_to_rgba(P.get(color, color))
         attr.data[i].color = (r, g, b, a)
     kit.shade_flat(obj)
     recalc_normals(obj)
@@ -212,17 +215,42 @@ def build_ico(name: str, location, scale, rotation, color: str, subdiv: int = 1)
     return finish(obj, color)
 
 
+
+def build_root(points, color: str, radius: float = 0.052) -> bpy.types.Object:
+    """沿折线摆一串短圆柱，做从岛底垂下来的青绿色根须。"""
+    objs = []
+    prev = Vector(points[0])
+    for i, point in enumerate(points[1:]):
+        cur = Vector(point)
+        vec = cur - prev
+        length = vec.length
+        if length < 1e-4:
+            continue
+        mid = (prev + cur) * 0.5
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=radius, depth=length, location=mid)
+        obj = bpy.context.active_object
+        obj.name = f"root-{i}"
+        obj.rotation_mode = "QUATERNION"
+        obj.rotation_quaternion = vec.to_track_quat("Z", "Y")
+        kit.assign_color(obj, color)
+        kit.shade_flat(obj)
+        objs.append(obj)
+        prev = cur
+    return kit.join_objects(objs, "roots")
+
+
+
 def main() -> None:
     kit.reset_scene()
     parts = [build_top(), build_cliff(), build_torus("brass-rim", R - 0.07, 0.035, -0.34, P["brassGold"])]
 
     rnd = random.Random(77)
     # 崖壁碎岩：嵌进岩层，打断“蛋糕”轮廓；颜色只在岩中/岩暗里选。
-    for i in range(14):
-        a = (i / 14) * math.tau + (rnd.random() - 0.5) * 0.18
+    for i in range(12):
+        a = (i / 12) * math.tau + (rnd.random() - 0.5) * 0.18
         rr = R * (0.76 + rnd.random() * 0.18)
-        z = -0.55 - rnd.random() * 1.25
-        s = 0.24 + rnd.random() * 0.34
+        z = -1.15 - rnd.random() * 1.75
+        s = 0.18 + rnd.random() * 0.26
         color = P["rockMid"] if i % 3 else P["rockShade"]
         parts.append(build_ico(
             f"crag-{i}",
@@ -244,6 +272,8 @@ def main() -> None:
             (0.0, rnd.random() * math.tau, 0.0),
             P["rockLit"] if i % 2 else P["rockMid"],
         ))
+
+    # 根须暂时关闭：直线圆柱在实机里读成水管，等有弯曲管状资产再开。
 
     island = kit.join_objects(parts, "island")
     # 对齐 Cocos 的 GRASS_TOP_Y=0.18：GLB 原点留在世界原点，草顶正好落在岛面高度。

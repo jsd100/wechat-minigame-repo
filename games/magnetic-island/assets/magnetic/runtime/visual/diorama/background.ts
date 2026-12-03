@@ -33,25 +33,25 @@ export function buildDioramaBackground(parent: Node, lib: MaterialLibrary): Node
     }
 
     // 中远岛：8 个，半径 30–50，雾化后只留剪影和草顶；用球体而不是圆锥，避免“灯罩”剪影。
-    const midCount = 8;
+    const midCount = 6;
     for (let i = 0; i < midCount; i += 1) {
         const angle = (Math.PI * 2 * i) / midCount + (rnd() - 0.5) * 0.4;
-        const radius = 55 + rnd() * 25;
-        const s = 2.2 + rnd() * 1.8;
+        const radius = 44 + rnd() * 18;
+        const s = 2.0 + rnd() * 1.2;
         const node = new Node(`远岛-${i}`);
         node.layer = Layers.Enum.DEFAULT;
         node.setParent(host);
-        node.setPosition(Math.cos(angle) * radius, -1.0 + rnd() * 3.0, Math.sin(angle) * radius);
-        node.setScale(s, s * 0.85, s);
+        node.setPosition(Math.cos(angle) * radius, -3.2 + rnd() * 2.0, Math.sin(angle) * radius);
+        node.setScale(s, s * 0.9, s);
         const [rr, rg, rb] = hexToSrgb(VISUAL_PALETTE.rockShade);
-        attachMesh(node, utils.createMesh(primitives.sphere(1, { segments: 7 })), lib.flat([rr, rg, rb, 1]), false);
+        attachMesh(node, utils.createMesh(primitives.cylinder(0.88, 0.52, 1.0, { radialSegments: 6 })), lib.flat([rr, rg, rb, 1]), false);
         const grass = new Node('草顶');
         grass.layer = Layers.Enum.DEFAULT;
         grass.setParent(node);
-        grass.setPosition(0, 0.62, 0);
+        grass.setPosition(0, 0.52, 0);
         grass.setScale(0.92, 1, 0.92);
         const [gr, gg, gb] = hexToSrgb(VISUAL_PALETTE.grassShade);
-        attachMesh(grass, utils.createMesh(primitives.cylinder(1.0, 0.92, 0.16, { radialSegments: 8 })), lib.flat([gr, gg, gb, 1]), false);
+        attachMesh(grass, utils.createMesh(primitives.cylinder(1.0, 0.92, 0.14, { radialSegments: 6 })), lib.flat([gr, gg, gb, 1]), false);
     }
 
     // 远云带：8–12 团，压扁的球，雾色/半透明，只负责封住地平线。

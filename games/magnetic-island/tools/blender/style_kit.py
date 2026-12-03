@@ -204,7 +204,7 @@ def setup_preview_material(obj: bpy.types.Object) -> None:
     obj.data.materials.append(mat)
 
 
-def render_view(obj: bpy.types.Object, filepath: str, camera_pos: Tuple[float, float, float], ortho_scale: float = 1.15) -> None:
+def render_view(obj: bpy.types.Object, filepath: str, camera_pos: Tuple[float, float, float], ortho_scale: float = 1.15, target_z: float = 0.0) -> None:
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.render.resolution_x = 512
@@ -227,7 +227,7 @@ def render_view(obj: bpy.types.Object, filepath: str, camera_pos: Tuple[float, f
     cam_data.ortho_scale = ortho_scale
     target = bpy.data.objects.new("preview-target", None)
     scene.collection.objects.link(target)
-    target.location = (0.0, 0.0, 0.0)
+    target.location = (0.0, 0.0, target_z)
     track = cam.constraints.new("TRACK_TO")
     track.target = target
     track.track_axis = "TRACK_NEGATIVE_Z"

@@ -178,7 +178,7 @@ export class GameBootstrap extends Component {
     /** 本关生成的所有节点（不含 HUD），换关/重绘时整体销毁。 */
     private generated: Node[] = [];
     private lib: MaterialLibrary | null = null;
-    private art: DioramaAssetKit = { island: null };
+    private art: DioramaAssetKit = { island: null, tower: null, gear: null, crateCream: null, crateTeal: null, crateCoral: null };
     private rig: CameraRig | null = null;
     private router: InputRouter | null = null;
     private camera: Camera | null = null;
@@ -213,7 +213,7 @@ export class GameBootstrap extends Component {
             this.buildEnvironment();
             // 风格实验室使用真实岛体（GLB 优先）+ 专用英雄件剪影。
             const island = this.buildIsland('suck');
-            decorateStyleHeroes(island, this.lib as MaterialLibrary);
+            decorateStyleHeroes(island, this.lib as MaterialLibrary, this.art);
             buildDioramaBackground(this.node, this.lib as MaterialLibrary);
             this.rig?.setView(styleLab.yawDeg, styleLab.pitchDeg);
             this.ready = true;
@@ -736,7 +736,7 @@ export class GameBootstrap extends Component {
                     renderer.shadowCastingMode = 1;
                     renderer.receiveShadow = 1;
                 }
-                this.addMeshNode(glbIsland, '小花', buildFlowers(20), lib.enamel([0.98, 0.94, 0.78, 1]), false);
+                this.addMeshNode(glbIsland, '小花', buildFlowers(20), lib.enamel([0.34, 0.72, 0.69, 1]), false);
                 this.islandRoot = glbIsland;
                 return glbIsland;
             }
