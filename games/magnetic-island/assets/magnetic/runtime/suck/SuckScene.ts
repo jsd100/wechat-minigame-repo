@@ -55,8 +55,12 @@ export class SuckScene extends Component {
     private lastRootDead: { x: number; z: number } | null = null;
     /** 拆掉第一根柱子后改一次提示，避免一上来就讲“留哪根”却没说清在拆什么。 */
     private rootHinted = false;
-    /** “磁力不够”提示的节流时间：抖一下没反馈，玩家会以为点不动。 */
-    private lastHeavyHint = 0;
+    /**
+     * 吸不动提示的节流：只做全局最短间隔（1.1 秒），不按原因各自节流。
+     * 原来按 2.2 秒压全局，站在塔身旁边会一直显示上一次的“太重”，
+     * 而实际原因是“被上面压着”，文案和顶部目标直接打架。
+     */
+    private lastHintAt = 0;
     /** 每件自己的弹动节流：全局节流会让同一件在磁核停住时被连续弹几十次，一路弹着滑走。 */
     private readonly lastBounceAt = new Map<string, number>();
 
@@ -111,7 +115,7 @@ export class SuckScene extends Component {
         this.exposed.clear();
         this.lastRootDead = null;
         this.rootHinted = false;
-        this.lastHeavyHint = 0;
+        this.lastHintAt = 0;
         this.lastBounceAt.clear();
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
@@ -482,9 +486,13 @@ export class SuckScene extends Component {
         }
         this.sfx?.play('snap', 0.3);
 
-        if (now - this.lastHeavyHint < 2200) return;
-        this.lastHeavyHint = now;
-        if (reason === 'heavy') this.hud?.hint('这件太重，先吸小的把磁力升上去');
+        if (now - this.lastHintAt < 1100) return;
+        this.lastHintAt = now;
+        if (reason === 'heavy') {
+            // 说清“还差几级”，比“太重”有用：玩家立刻知道目标，而不是反复贴上去试
+            const need = MAGNET_TIERS.find((t) => it.mass <= t.massCap + 1e-6);
+            this.hud?.hint(need ? `这件太重，${need.level} 级磁力才吸得动` : '这件太重，再升一级磁力');
+        }
         else if (reason === 'high') this.hud?.hint('够不到——先把下面拆空，让它塌下来');
         else this.hud?.hint('被上面压着，先吸掉撑着它的');
     }
