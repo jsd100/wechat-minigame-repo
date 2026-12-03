@@ -62,7 +62,7 @@ export function buildTufts(count: number, exclude?: (x: number, z: number) => bo
     const quad: IGeometry = primitives.quad();
     for (let i = 0; i < count; i += 1) {
         const a = rnd() * Math.PI * 2; const r = Math.sqrt(rnd()) * (ISLAND_RADIUS - 0.25);
-        const s = 0.17 + rnd() * 0.14;
+        const s = 0.26 + rnd() * 0.20; // 0.17 的草在 600 宽的屏上只有 15px，等于没有
         if (exclude?.(Math.cos(a) * r, Math.sin(a) * r)) continue;
         const p = v(Math.cos(a) * r, GRASS_TOP_Y + s / 2 - 0.02, Math.sin(a) * r);
         for (let k = 0; k < 3; k += 1) {

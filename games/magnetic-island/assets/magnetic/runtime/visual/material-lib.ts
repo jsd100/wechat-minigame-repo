@@ -11,7 +11,7 @@ export const ENAMEL = {
 
 export const CYAN = [0.10, 0.85, 0.80, 1] as [number, number, number, number];
 
-export interface TextureSet { grass: Texture2D | null; rock: Texture2D | null; brass: Texture2D | null; tuft: Texture2D | null; }
+export interface TextureSet { grass: Texture2D | null; rock: Texture2D | null; brass: Texture2D | null; tuft: Texture2D | null; cloud: Texture2D | null; }
 
 export interface MaterialLibrary {
     textures: TextureSet;
@@ -28,6 +28,8 @@ export interface MaterialLibrary {
     stone(): Material;
     /** 草丛透明贴片（alpha test）。 */
     tuft(): Material;
+    /** 云朵贴片（半透明，配 Billboard 用）。alpha 决定云层的远近虚实。 */
+    cloud(alpha?: number): Material;
     /** 自发光（磁力光带 / 插座光环）。 */
     glow(color: [number, number, number, number], intensity?: number): Material;
     /** 纯色哑光（花瓣、远景等）。 */
@@ -117,8 +119,9 @@ function lerp3(a: [number, number, number], b: [number, number, number], t: numb
 }
 
 export async function loadMaterials(standard: EffectAsset | null): Promise<MaterialLibrary> {
-    const [grass, rock, brass, tuft] = await Promise.all([
+    const [grass, rock, brass, tuft, cloud] = await Promise.all([
         loadTexture('textures/grass'), loadTexture('textures/rock'), loadTexture('textures/brass'), loadTexture('textures/grass-tuft'),
+        loadTexture('textures/cloud'),
     ]);
     const cache = new Map<string, Material>();
     const memo = (key: string, make: () => Material): Material => {
@@ -127,18 +130,22 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         return m;
     };
     return {
-        textures: { grass, rock, brass, tuft },
+        textures: { grass, rock, brass, tuft, cloud },
         standard,
         // 抛光黄铜：不用带锈色的贴图（会让塔架读成深棕木头），纯金色 + 低粗糙度高光 + 少量自发光提亮背光面。
         // 注意：当前运行环境里引擎的环境反射不生效（天空盒环境图 / 反射探针烘焙图都试过），金属度不能高，否则发黑。
         brass: (_t = 1, uniqueKey = '') => memo(uniqueKey ? `brass-unique:${uniqueKey}` : 'brass', () => {
+            // 手绘金箔贴图：拉丝高光已经画在图上，材质只负责"亮"。
+            // mainColor 必须是纯白——它会和贴图相乘，染成暖色会把贴图压成土黄
+            // 试过铺 512 的金箔贴图：齿轮只有 0.1 米，贴图缩到几个像素就只剩噪点，
+            // 整座岛读成生锈铁皮。小件必须靠纯色 + 高光，贴图只能给大面积用。
             const m = makeMaterial(standard, {});
-            m.setProperty('roughness', 0.34);
-            m.setProperty('metallic', 0.15);
-            m.setProperty('specularIntensity', 1.0);
-            m.setProperty('mainColor', new Vec4(1.0, 0.72, 0.33, 1));
-            m.setProperty('emissive', new Vec4(0.3, 0.18, 0.06, 1));
-            m.setProperty('emissiveScale', new Vec3(0.2, 0.2, 0.2));
+            m.setProperty('roughness', 0.28);
+            m.setProperty('metallic', 0.0); // 环境反射不生效，金属度必须为 0
+            m.setProperty('specularIntensity', 1.2);
+            m.setProperty('mainColor', new Vec4(1.0, 0.74, 0.36, 1));
+            m.setProperty('emissive', new Vec4(0.26, 0.16, 0.05, 1));
+            m.setProperty('emissiveScale', new Vec3(0.13, 0.13, 0.13));
             return m;
         }),
         brassDim: (t = 2) => memo(`brass-dim:${t}`, () => {
@@ -176,12 +183,12 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             return m;
         }),
         stone: () => memo('stone', () => {
-            // 原来的 (0.82,0.80,0.75) 是中性灰，在暖阳下读成水泥；
-            // 岩层要偏砂黄才和草绿/黄铜同处一个暖色系
-            const m = makeMaterial(standard, {});
-            m.setProperty('mainColor', new Vec4(0.78, 0.68, 0.53, 1));
-            m.setProperty('roughness', 0.8);
+            // 岛底不再是纯色塑料：铺手绘砂岩，再乘一层暖调
+            const m = makeMaterial(standard, rock ? { USE_ALBEDO_MAP: true } : {});
+            m.setProperty('roughness', 0.78);
             m.setProperty('metallic', 0);
+            if (rock) { m.setProperty('mainTexture', rock); setTiling(m, 1.5); m.setProperty('mainColor', new Vec4(1.0, 0.94, 0.84, 1)); }
+            else m.setProperty('mainColor', new Vec4(0.78, 0.68, 0.53, 1));
             return m;
         }),
         tuft: () => memo('tuft', () => {
@@ -191,6 +198,16 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
             m.setProperty('alphaThreshold', 0.45);
             if (tuft) m.setProperty('mainTexture', tuft);
             else m.setProperty('mainColor', new Vec4(0.40, 0.70, 0.26, 1));
+            return m;
+        }),
+        cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => {
+            // 云是半透明贴片：alpha 走 mainColor.a，配 USE_TRANSPARENT 才会混色，
+            // 只开 USE_ALBEDO_MAP 的话 alpha 通道被当作 1，会画出白色方框
+            const m = makeMaterial(standard, cloud ? { USE_ALBEDO_MAP: true, USE_TRANSPARENT: true } : {});
+            m.setProperty('mainColor', new Vec4(1, 1, 1, alpha));
+            m.setProperty('roughness', 1);
+            m.setProperty('metallic', 0);
+            if (cloud) m.setProperty('mainTexture', cloud);
             return m;
         }),
         glow: (color, intensity = 2.2) => memo(`glow:${color.join(',')}:${intensity}`, () => {

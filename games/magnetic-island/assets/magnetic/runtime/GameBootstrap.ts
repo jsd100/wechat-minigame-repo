@@ -659,14 +659,12 @@ export class GameBootstrap extends Component {
         this.buildCloudSea(lib);
     }
 
-    /** 岛下的云海：一层很扁的云团，只在岛正下方托一下，不铺满天空。 */
+    /** 岛下的云海：三层压扁的球，越靠下越暗。 */
     private buildCloudSea(lib: MaterialLibrary): void {
         const host = new Node('云海');
         host.layer = Layers.Enum.DEFAULT;
         host.setParent(this.node.scene);
-        // 三层云：越靠下越暗（天光照不到云底），越靠上越亮，单层同色会读成一排塑料球。
-        // 每层的球都压得极扁（0.11~0.13），并让同层球互相咬合，
-        // 咬合处的高光被相邻球挡住，轮廓就不再是圆形泡泡而是连片的云脊。
+        // 三层云：越靠下越暗（天光照不到云底），越靠上越亮；单层同色会读成一排塑料球
         const layers: Array<[Array<[number, number, number, number]>, [number, number, number, number], number]> = [
             [
                 [[-1.2, -5.9, -1.2, 2.5], [2.0, -6.0, 0.4, 2.3], [4.4, -5.9, -1.6, 1.9], [-4.2, -5.8, 0.6, 2.0], [0.4, -6.1, -3.2, 2.1], [3.0, -6.2, -3.6, 1.7]],
@@ -709,9 +707,9 @@ export class GameBootstrap extends Component {
         // 断桥走廊（草地前沿 z≈1.15）不放草丛和小花，桥面、运输车和接口要一眼看清
         const offBridge = (x: number, z: number): boolean => mode === 'legacy'
             ? Math.abs(z - 1.15) < 0.7 && Math.abs(x) < ISLAND_RADIUS
-            : Math.hypot(x, z) < 2.85; // 吞噬玩法：中间是玩法区，草只留在岛缘，不然会把小件埋掉
+            : Math.hypot(x, z) < 2.35; // 吞噬玩法：中间是玩法区，草只留在岛缘外圈，不然会把小件埋掉
         this.addMeshNode(island, '草顶圆边', buildGrassEdge(), lib.grass(), false);
-        this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 26 : 28, offBridge), lib.tuft(), false);
+        this.addMeshNode(island, '草丛', buildTufts(mode === 'suck' ? 40 : 28, offBridge), lib.tuft(), false);
         // 黄铜岛缘
         const rimB = new GeometryBuilder();
         rimB.add({ geometry: primitiveTorus(ISLAND_RADIUS * 0.99, 0.07), position: v(0, GRASS_TOP_Y - 0.02, 0) });
