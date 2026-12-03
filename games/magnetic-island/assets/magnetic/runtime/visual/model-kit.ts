@@ -43,7 +43,8 @@ export function latticeBeam(b: GeometryBuilder, length: number, height = 0.26, w
 
 /** 黄铜齿轮：轮辋 + 齿 + 轮毂 + 辐条，法线沿 Z 轴。 */
 export function gear(b: GeometryBuilder, radius: number, teeth = 12, thickness = 0.1): void {
-    b.add({ geometry: cyl(radius * 0.8, radius * 0.8, thickness, 28), rotation: v(90, 0, 0) });
+    // 轮辋做成环而不是实心盘：辐条才看得见，齿轮才不像一块圆饼
+    b.add({ geometry: torus(radius * 0.78, thickness * 0.5) });
     b.add({ geometry: cyl(radius * 0.26, radius * 0.26, thickness * 1.7, 14), rotation: v(90, 0, 0) });
     for (let i = 0; i < teeth; i += 1) {
         const a = (i / teeth) * Math.PI * 2;

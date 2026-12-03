@@ -23,42 +23,66 @@ function keyOf(item: SuckItemDef): string {
 }
 
 function buildScrew(w: number, h: number, d: number): SuckMeshes {
-    const b = new GeometryBuilder();
+    const brass = new GeometryBuilder();
+    const ink = new GeometryBuilder();
     const r = Math.min(w, d) / 2;
-    b.add({ geometry: cyl(r * 0.62, r * 0.62, h * 0.72, 10), position: v(0, -h * 0.06, 0) });
-    b.add({ geometry: cyl(r, r * 0.92, h * 0.2, 6), position: v(0, h * 0.4, 0) });
-    b.add({ geometry: torus(r * 0.72, r * 0.12), position: v(0, h * 0.2, 0) });
-    return { brass: b.build(), enamel: null, ink: null };
+    const headH = h * 0.24;
+    // 六角头：俯视能数出六个面，一眼读成螺栓而不是蘑菇
+    brass.add({ geometry: cyl(r * 0.80, r * 0.88, headH, 6), position: v(0, h / 2 - headH / 2, 0) });
+    // 头下垫圈：压出一圈亮边，头与杆之间有了层次
+    brass.add({ geometry: cyl(r * 0.94, r * 0.94, h * 0.055, 14), position: v(0, h / 2 - headH - h * 0.028, 0) });
+    // 杆身
+    brass.add({ geometry: cyl(r * 0.36, r * 0.33, h * 0.5, 8), position: v(0, h * 0.0, 0) });
+    // 螺纹：三圈细环，远看是杆身上一段段暗纹
+    for (let i = 0; i < 3; i += 1) {
+        brass.add({ geometry: torus(r * 0.355, r * 0.05), position: v(0, -h * 0.08 - i * h * 0.13, 0) });
+    }
+    // 内六角凹槽：头顶开一口深色，说明这是能拧的
+    ink.add({ geometry: cyl(r * 0.30, r * 0.30, h * 0.028, 6), position: v(0, h / 2 - 0.004, 0) });
+    return { brass: brass.build(), enamel: null, ink: ink.build() };
 }
-
 function buildGear(w: number, h: number): SuckMeshes {
     const b = new GeometryBuilder();
+    const ink = new GeometryBuilder();
+    const t = Math.max(0.06, h * 0.4);
     // 躺平：齿轮面朝上，俯视时才是一整块圆，不然只看得见一条边
     b.begin(v(0, 0, 0), v(-90, 0, 0));
-    gear(b, w * 0.5, 12, Math.max(0.06, h * 0.4));
+    gear(b, w * 0.5, 16, t);
     b.end();
-    return { brass: b.build(), enamel: null, ink: null };
+    // 轴孔：贯穿的深色圆柱，齿轮中心不再是一坨实心黄铜
+    ink.add({ geometry: cyl(w * 0.10, w * 0.10, t * 1.9, 12) });
+    return { brass: b.build(), enamel: null, ink: ink.build() };
 }
-
 function buildPanel(w: number, h: number, d: number): SuckMeshes {
     // size 是 [x, 厚度, z]：板躺在地上，釉面朝上
     const brass = new GeometryBuilder();
     const enamel = new GeometryBuilder();
     const t = Math.max(0.05, h);
+    const lip = 0.022;
     brass.add({ geometry: box(w, t, d) });
-    enamel.add({ geometry: box(w - 0.07, t * 0.55, d - 0.07), position: v(0, t * 0.34, 0) });
+    // 四周折边：板缘立起一圈薄壁，光下有一条亮线，不再是切出来的一块板
+    for (const sz of [-1, 1]) brass.add({ geometry: box(w + lip * 2, t + lip, lip), position: v(0, lip * 0.4, sz * (d / 2 + lip * 0.5)) });
+    for (const sx of [-1, 1]) brass.add({ geometry: box(lip, t + lip, d + lip * 2), position: v(sx * (w / 2 + lip * 0.5), lip * 0.4, 0) });
+    // 角部包边：四个角各一块，暗示这块板是包了角的
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        brass.add({ geometry: box(0.07, t + lip * 1.6, 0.07), position: v(sx * (w / 2 - 0.02), lip * 0.4, sz * (d / 2 - 0.02)) });
         brass.add({ geometry: sph(0.024, 7), position: v(sx * (w / 2 - 0.045), t * 0.62, sz * (d / 2 - 0.045)) });
     }
+    // 釉面比板面低一点，四周折边把它围出一个凹槽
+    enamel.add({ geometry: box(w - 0.07, t * 0.55, d - 0.07), position: v(0, t * 0.34, 0) });
     return { brass: brass.build(), enamel: enamel.build(), ink: null };
 }
-
 function buildBeam(w: number, h: number, d: number): SuckMeshes {
     const b = new GeometryBuilder();
     latticeBeam(b, w, h, d);
+    // 上弦加劲肋：沿梁长每隔一段立一片小竖板，格构梁不再只有两根光杆
+    const ribs = Math.max(3, Math.round(w / 0.22));
+    for (let i = 1; i < ribs; i += 1) {
+        const x = -w / 2 + (w / ribs) * i;
+        b.add({ geometry: box(0.022, h * 0.9, d * 0.55), position: v(x, 0, 0) });
+    }
     return { brass: b.build(), enamel: null, ink: null };
 }
-
 function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
     const brass = new GeometryBuilder();
     const enamel = new GeometryBuilder();
@@ -104,12 +128,19 @@ function buildBase(w: number, h: number, d: number): SuckMeshes {
 
 function buildRock(w: number, h: number, d: number): SuckMeshes {
     const b = new GeometryBuilder();
-    b.add({ geometry: cyl(w / 2 * 0.72, w / 2, h, 7), position: v(0, h / 2, 0) });
-    b.add({ geometry: sph(w * 0.3, 6), position: v(w * 0.2, h * 0.82, d * 0.05), scale: v(1, 0.6, 1) });
-    b.add({ geometry: sph(w * 0.22, 6), position: v(-w * 0.24, h * 0.6, -d * 0.12), scale: v(1, 0.55, 1) });
+    // 主块：七棱柱，稍微歪一点，避免正对镜头时读成一个圆桶
+    b.begin(v(0, 0, 0), v(0, 11, 0));
+    b.add({ geometry: cyl(w / 2 * 0.66, w / 2, h * 0.82, 7), position: v(0, h * 0.41, 0) });
+    b.end();
+    // 顶面斜切：一块扁多面体压在主块顶上，形成不规则的山脊
+    b.add({ geometry: cyl(w * 0.30, w * 0.34, h * 0.16, 5), position: v(w * 0.08, h * 0.88, d * 0.04), rotation: v(6, 20, -9) });
+    // 侧面碎块：两块大小不等、朝向不同的棱柱，把轮廓打碎
+    b.add({ geometry: cyl(w * 0.20, w * 0.24, h * 0.5, 6), position: v(-w * 0.30, h * 0.30, -d * 0.18), rotation: v(4, -14, 12) });
+    b.add({ geometry: cyl(w * 0.15, w * 0.18, h * 0.38, 5), position: v(w * 0.26, h * 0.24, d * 0.22), rotation: v(-8, 26, 5) });
+    // 底部散落的石屑
+    b.add({ geometry: sph(w * 0.10, 5), position: v(-w * 0.34, h * 0.07, d * 0.20), scale: v(1, 0.6, 1) });
     return { brass: b.build(), enamel: null, ink: null };
 }
-
 export function meshesFor(item: SuckItemDef): SuckMeshes {
     const key = keyOf(item);
     const hit = cache.get(key);
