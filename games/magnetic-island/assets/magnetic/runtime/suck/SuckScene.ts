@@ -70,7 +70,7 @@ export class SuckScene extends Component {
     private skyToppled = false;
     /** 连锁层数：砸下来的东西最多再引发 3 级塌落，再多就变成看动画了。 */
     private chainDepth = 0;
-    private collapsed = false;
+    private collapsedGroups = new Set<string>();
     private sinking = false;
     private sinkK = 0;
     private settleT = 0;
@@ -102,7 +102,7 @@ export class SuckScene extends Component {
         this.hud = hud;
         this.sfx = sfx ?? null;
         this.island = island ?? null;
-        this.collapsed = false;
+        this.collapsedGroups.clear();
         this.sky = null;
         this.skyToppled = false;
         this.chainDepth = 0;
@@ -188,16 +188,26 @@ export class SuckScene extends Component {
 
     /** 支撑件全被吸走 → 整组塌下来（塔的主体砸在岛上）。 */
     private checkCollapse(): void {
-        if (this.collapsed || !this.level.collapseGroup) return;
-        const g = this.level.collapseGroup;
-        const roots = this.level.collapseRoots;
+        const cfg = this.level.collapseGroup;
+        if (!cfg) return;
+        const groups = Array.isArray(cfg) ? cfg : [cfg];
+        for (const g of groups) {
+            if (this.collapsedGroups.has(g)) continue;
+            this.runCollapse(g);
+        }
+    }
+
+    private runCollapse(g: string): void {
+        if (this.collapsedGroups.has(g)) return;
+        const roots = this.level.collapseRootsByGroup?.[g] ?? this.level.collapseRoots;
+        const threshold = this.level.collapseThresholdByGroup?.[g] ?? this.level.collapseThreshold;
         const aliveRoots: SuckItemView[] = [];
         if (roots?.length) {
             for (const id of roots) {
                 const r = this.items.find((x) => x.def.id === id);
                 if (r?.alive) aliveRoots.push(r);
             }
-            const needDead = this.level.collapseThreshold ?? roots.length;
+            const needDead = threshold ?? roots.length;
             if (roots.length - aliveRoots.length < needDead) return;
         } else {
             let hasRoot = false;
@@ -209,7 +219,7 @@ export class SuckScene extends Component {
             if (!hasRoot) return;
         }
 
-        this.collapsed = true;
+        this.collapsedGroups.add(g);
         this.slowT = 0.35;
         this.node.getComponent(CameraRig)?.shake(0.045);
 
@@ -263,7 +273,7 @@ export class SuckScene extends Component {
                 this.hud?.hint('矿口露出来了');
             }
         } else {
-            this.hud?.hint('塔失去支撑，整座塌了');
+            this.hud?.hint(this.level.slab ? '结构塌了，砸碎了下面的东西' : '塔失去支撑，整座塌了');
         }
 
         // 塌下来的件不再算“被柱子撑着”：否则拆 3 根已经塌了，残留那根还把它锁死，
@@ -273,6 +283,15 @@ export class SuckScene extends Component {
         this.sfx?.play('clank', 1.0);
         this.core?.pulse(0.4);
         lightHaptic();
+
+        // 塌落的东西砸到地：石板 / 平台本身若在落点，就砸碎它并放出下面的矿。
+        // 这是“可拆结构”的第二层收益：拆支撑不只是让挡路的板子倒下，而是拿它当锤子。
+        if (this.level.slab) {
+            this.scheduleOnce(() => {
+                if (!this.isValid) return;
+                this.impactAt(cx, cz);
+            }, 0.8);
+        }
     }
 
     /** 吸到阈值：整岛倾斜着沉进云海，剩下的零件被磁核从下坠的岛上拽走。 */
@@ -536,13 +555,13 @@ export class SuckScene extends Component {
                     for (const pid of slab.pitItems) this.exposed.add(pid);
                     // 浮岛自己也要让开：横在岛上会盖住刚砸出来的矿
                     this.sky?.shatter();
-                    this.hud?.hint('石板被砸碎了，底下的矿全露出来');
+                    this.hud?.hint('板子被砸碎了，底下的矿全露出来');
                 } else if (d <= slab.grazeRadius) {
                     // 擦边：只裂一半，隔一件露一件；石板还得自己吸
                     slab.pitItems.forEach((pid, i) => { if (i % 2 === 0) this.exposed.add(pid); });
-                    this.hud?.hint('石板砸裂了——先吸走它，剩下的矿才出得来');
+                    this.hud?.hint('板子砸裂了——先吸走它，剩下的矿才出得来');
                 } else {
-                    this.hud?.hint('没砸到石板，先把它吸走');
+                    this.hud?.hint('没砸到板子，先把它吸走');
                 }
             }
         }

@@ -164,8 +164,42 @@ const rockPillars: SuckItemDef[] = [
     { id: 'rock-2', kind: 'rock', mass: 0, pos: [0.15, G + 0.40, -2.25], size: [1.7, 0.80, 1.7], fixed: true },
 ];
 
+// 石柱撑着岩板，岩板底下压着矿：拆两根柱子，板子塌下来砸碎自己，矿才露。
+// 和第 5 关的浮岛是同一套机制，只是换成石头，落在“绕路”这一关里当第二个目标。
+const STONE_CENTER: [number, number] = [-0.85, 1.15];
+const STONE_IDS = ['stone-p0', 'stone-p1'];
+const stonePillars: SuckItemDef[] = STONE_IDS.map((id, i) => {
+    const a = i === 0 ? Math.PI : 0;
+    return {
+        id, kind: 'rock' as const, mass: 12,
+        pos: [STONE_CENTER[0] + Math.cos(a) * 0.72, G + 0.45, STONE_CENTER[1] + Math.sin(a) * 0.72] as [number, number, number],
+        size: [0.32, 0.9, 0.32] as [number, number, number],
+        group: 'stoneslab',
+    };
+});
+const slab3: SuckItemDef = {
+    id: 'slab-3', kind: 'rock', mass: 22,
+    pos: [STONE_CENTER[0], G + 1.0, STONE_CENTER[1]], size: [1.25, 0.2, 1.25],
+    supportBy: STONE_IDS, group: 'stoneslab',
+};
+const SLAB3_PIT = ['st-0', 'st-1', 'st-2', 'st-3', 'st-4', 'st-5'];
+const slab3Pit: SuckItemDef[] = SLAB3_PIT.map((id, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    const r = i < 2 ? 0.18 : 0.42;
+    return {
+        id, kind: 'gear' as const, mass: 5,
+        pos: [STONE_CENTER[0] + Math.cos(a) * r, G + 0.12, STONE_CENTER[1] + Math.sin(a) * r] as [number, number, number],
+        size: [0.46, 0.20, 0.46] as [number, number, number],
+        color: 'coral' as SuckColor,
+        supportBy: ['slab-3'],
+    };
+});
+
 const islandCItems: SuckItemDef[] = [
     ...rockPillars,
+    ...stonePillars,
+    slab3,
+    ...slab3Pit,
     // 塔挪到岩障后面：要先绕过去才能拆腿
     ...LEG_IDS.map((id, i) => {
         const a = (i / 4) * Math.PI * 2 + 1.1;
@@ -198,12 +232,16 @@ const islandCItems: SuckItemDef[] = [
 export const suck3: SuckLevelDef = {
     id: 'suck-3',
     title: '石头挡路',
-    brief: '岩柱吸不动，绕开它把后面的金属挖出来',
+    brief: '拆掉石柱，让上面的岩板砸下来',
     duration: 100,
     islandRadius: 3.2,
     items: islandCItems,
     starRatio: [0.58, 0.7, 0.84],
-    collapseGroup: 'tower',
+    // 塔和石柱是两组独立结构，各自塌一次
+    collapseGroup: ['tower', 'stoneslab'],
+    collapseRootsByGroup: { tower: LEG_IDS, stoneslab: STONE_IDS },
+    collapseThresholdByGroup: { tower: 4, stoneslab: 2 },
+    slab: { id: 'slab-3', hitRadius: 0.6, grazeRadius: 1.2, pitItems: SLAB3_PIT },
     sinkRatio: 0.76,
 };
 
@@ -282,8 +320,8 @@ export const suck4: SuckLevelDef = {
     collapseGroup: 'deck',
     collapseRoots: PLINTH_IDS,
     collapseThreshold: 3,
-    pit: PIT,
-    pitItems: pitIds,
+    // 平台本身就是“锤子”：柱子的支撑一断，它砸到地上就碎，底下的矿跟着露出来
+    slab: { id: 'deck-0', hitRadius: 1.3, grazeRadius: 2.2, pitItems: pitIds },
     sinkRatio: 0.82,
 };
 

@@ -78,7 +78,8 @@ test('第一关：开局脚下就有能吸的东西，不会卡住', () => {
 });
 
 test('第三关：岩柱固定不可吸，且不计入可吸总质量', () => {
-    const rocks = suck3.items.filter((i) => i.kind === 'rock');
+    // 只挑真正的岩障：slab-3 也是 rock，但它是可塌落的板子，不该算进固定障碍
+    const rocks = suck3.items.filter((i) => i.kind === 'rock' && i.id.startsWith('rock-'));
     assert.ok(rocks.length >= 3, '第 3 关缺少岩障');
     for (const r of rocks) assert.equal(r.fixed, true, `${r.id} 应该吸不动`);
     const fixedMass = rocks.reduce((n, r) => n + r.mass, 0);
@@ -125,7 +126,7 @@ test('第四关：四根墩子拆三根就倒，倒向由留下的那根决定',
     const deck = suck4.items.find((i) => i.id === 'deck-0');
     assert.ok(deck?.supportBy?.length === 4);
     // 矿口件被平台压着
-    const pit = suck4.items.filter((i) => suck4.pitItems.includes(i.id));
+    const pit = suck4.items.filter((i) => suck4.slab.pitItems.includes(i.id));
     assert.equal(pit.length, 8);
     for (const p of pit) assert.deepEqual(p.supportBy, ['deck-0']);
 
@@ -134,8 +135,14 @@ test('第四关：四根墩子拆三根就倒，倒向由留下的那根决定',
     const zs = suck4.items.filter((i) => roots.includes(i.id)).map((i) => i.pos[2]);
     assert.ok(Math.max(...xs) - Math.min(...xs) > 1.4, '东西两侧都要有墩子');
     assert.ok(Math.max(...zs) - Math.min(...zs) > 1.4, '南北两侧都要有墩子');
-    // 矿口在平台覆盖范围内
-    assert.ok(Math.abs(suck4.pit[0] - deck.pos[0]) < 1.2 && Math.abs(suck4.pit[1] - deck.pos[2]) < 1.2);
+    // 矿口在平台覆盖范围内（平台塌下来就是砸在它上面）
+    const pitXs = pit.map((p) => p.pos[0]);
+    const pitZs = pit.map((p) => p.pos[2]);
+    const px = pitXs.reduce((a, b) => a + b, 0) / pitXs.length;
+    const pz = pitZs.reduce((a, b) => a + b, 0) / pitZs.length;
+    assert.ok(Math.abs(px - deck.pos[0]) < 1.2 && Math.abs(pz - deck.pos[2]) < 1.2);
+    // 平台自己就是砸击物：塌落 0.8 秒后按落点砸碎
+    assert.equal(suck4.slab?.id, 'deck-0');
 });
 
 test('每一关都不会卡死：吸光其余件后，磁力足以吸走最重的那件', () => {
@@ -165,7 +172,10 @@ test('每件都够得到：高度在满级抬起范围内，或属于可塌落�
             if (dy <= liftHeight(top.level) + 1e-6) continue;
             // 够不到就必须能塌下来：属于塌落组且有支撑，或者挂在浮岛上（浮岛倒了它跟着倒）
             const inSky = !!lv.skyIsland && lv.skyIsland.bodyIds.includes(it.id);
-            const collapseOk = inSky || (!!lv.collapseGroup && it.group === lv.collapseGroup && !!it.supportBy?.length);
+            const groups = lv.collapseGroup
+                ? (Array.isArray(lv.collapseGroup) ? lv.collapseGroup : [lv.collapseGroup])
+                : [];
+            const collapseOk = inSky || (groups.includes(it.group) && !!it.supportBy?.length);
             assert.ok(
                 collapseOk,
                 `${lv.id}/${it.id} 高 ${dy.toFixed(2)} 超过满级抬起 ${liftHeight(top.level).toFixed(2)}，又不在塌落组里，永远吸不到`,
@@ -198,6 +208,9 @@ test('支撑引用完整：supportBy / collapseRoots 指向真实存在的件，
         }
         for (const r of lv.collapseRoots ?? []) {
             assert.ok(ids.has(r), `${lv.id} collapseRoots 引用了不存在的 ${r}`);
+        }
+        for (const [g, roots] of Object.entries(lv.collapseRootsByGroup ?? {})) {
+            for (const r of roots) assert.ok(ids.has(r), `${lv.id}/${g} 引用了不存在的承重件 ${r}`);
         }
         for (const p of lv.pitItems ?? []) {
             assert.ok(ids.has(p), `${lv.id} pitItems 引用了不存在的 ${p}`);
