@@ -18,8 +18,10 @@ export class SuckItemView {
     private struggleTotal = 0;
     private pullSpeed = 0;
     private shrink = 1;
-    /** 已经倒过一次：不再参与“吸不动就弹一下”的演出，避免把倒地位置弹回去 */
+    /** 已经倒过一次：不再参与“吸不动就弹一下”的位移演出，避免把倒地位置弹回去 */
     tumbled = false;
+    /** 落地后的短暂禁吸：塌落动画还没播完就被吸走，玩家根本看不到“倒下”这件事 */
+    private lockT = 0;
     private readonly base = new Vec3();
     private readonly tmp = new Vec3();
 
@@ -38,6 +40,15 @@ export class SuckItemView {
     get mass(): number { return this.def.mass; }
     get alive(): boolean { return this.state !== 'dead'; }
     get pos(): Vec3 { return this.node.position; }
+    /**
+     * 稳定基准位置（开局摆放位置，塌落后是落地位置）。
+     * 弹动演出必须打在它上面：拿 node.position 当基准，反复弹会把物件一路弹着滑走
+     * （实测一根柱子被弹到离原位 1.33 的岛缘，看起来就是“这根吸不掉”）。
+     */
+    get home(): Vec3 { return this.base; }
+
+    /** 落地演出期间锁住：这 0.6 秒里吸不动，让“倒下来”先被看见。 */
+    get locked(): boolean { return this.lockT > 0; }
 
     /** 开始挣扎（大件被吸前的 0.3 秒）。 */
     beginStruggle(): void {
@@ -63,6 +74,7 @@ export class SuckItemView {
     /** 返回 true 表示这一帧被吸进去了。 */
     update(dt: number, coreX: number, coreZ: number, radius: number): boolean {
         if (this.state === 'dead') return false;
+        if (this.lockT > 0) this.lockT -= dt;
         if (this.state === 'struggle') {
             this.struggleT -= dt;
             // 原地高抖：读成“被磁力扯得发抖”
@@ -122,6 +134,7 @@ export class SuckItemView {
             .call(() => { this.base.set(fall); })
             .start();
         this.state = 'idle';
+        this.lockT = 0.9;
     }
 
     /** 直接被吞（下沉收尾用），不走位移。 */

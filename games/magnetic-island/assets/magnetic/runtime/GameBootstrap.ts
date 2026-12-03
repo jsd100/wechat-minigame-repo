@@ -214,6 +214,8 @@ export class GameBootstrap extends Component {
     /** 首页：3D 岛当背景缓慢自转，上面只有标题、一个主按钮、一行进度点。 */
     private showHome(): void {
         this.homeSpin = true;
+        // 连续回首页（结算回首页后再点一次、调试 home()）会叠出第二套标题和按钮，先收掉旧的
+        this.home?.dispose();
         this.home = HomeScene.create(this.node.scene, {
             levels: SUCK_LEVELS.map((l) => ({ title: l.title, brief: l.brief })),
             unlocked: this.settings.unlocked,

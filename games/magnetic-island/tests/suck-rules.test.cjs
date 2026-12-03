@@ -154,3 +154,61 @@ test('每一关都不会卡死：吸光其余件后，磁力足以吸走最重�
         );
     }
 });
+
+test('每件都够得到：高度在满级抬起范围内，或属于可塌落结构', () => {
+    const CORE = 0.52;
+    for (const lv of SUCK_LEVELS) {
+        const top = tierForMass(totalSuckableMass(lv));
+        for (const it of lv.items) {
+            if (it.fixed) continue;
+            const dy = it.pos[1] - CORE;
+            if (dy <= liftHeight(top.level) + 1e-6) continue;
+            // 够不到就必须能塌下来：属于塌落组、且有支撑可以拆
+            const collapseOk = !!lv.collapseGroup && it.group === lv.collapseGroup && !!it.supportBy?.length;
+            assert.ok(
+                collapseOk,
+                `${lv.id}/${it.id} 高 ${dy.toFixed(2)} 超过满级抬起 ${liftHeight(top.level).toFixed(2)}，又不在塌落组里，永远吸不到`,
+            );
+        }
+    }
+});
+
+test('磁核够得着每一件：磁核最远走到 3.2，剩余距离要在吸附半径内', () => {
+    const CORE_MAX_R = 3.2;
+    const RADIUS = 1.35;
+    for (const lv of SUCK_LEVELS) {
+        for (const it of lv.items) {
+            if (it.fixed) continue;
+            const r = Math.hypot(it.pos[0], it.pos[2]);
+            const gap = Math.max(0, r - CORE_MAX_R);
+            assert.ok(gap <= RADIUS, `${lv.id}/${it.id} 在 r=${r.toFixed(2)}，磁核走到 ${CORE_MAX_R} 还差 ${gap.toFixed(2)} > ${RADIUS}`);
+        }
+    }
+});
+
+test('支撑引用完整：supportBy / collapseRoots 指向真实存在的件，且不自引用', () => {
+    for (const lv of SUCK_LEVELS) {
+        const ids = new Set(lv.items.map((i) => i.id));
+        for (const it of lv.items) {
+            for (const s of it.supportBy ?? []) {
+                assert.ok(ids.has(s), `${lv.id}/${it.id} 引用了不存在的支撑 ${s}`);
+                assert.notEqual(s, it.id, `${lv.id}/${it.id} 自引用`);
+            }
+        }
+        for (const r of lv.collapseRoots ?? []) {
+            assert.ok(ids.has(r), `${lv.id} collapseRoots 引用了不存在的 ${r}`);
+        }
+        for (const p of lv.pitItems ?? []) {
+            assert.ok(ids.has(p), `${lv.id} pitItems 引用了不存在的 ${p}`);
+        }
+    }
+});
+
+test('塌落阈值有效：拆到阈值根数一定够触发，且阈值不超过根数', () => {
+    for (const lv of SUCK_LEVELS) {
+        if (!lv.collapseRoots) continue;
+        const n = lv.collapseRoots.length;
+        const need = lv.collapseThreshold ?? n;
+        assert.ok(need >= 1 && need <= n, `${lv.id} 阈值 ${need} 不在 1..${n}`);
+    }
+});

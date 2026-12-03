@@ -47,7 +47,6 @@ export class SuckScene extends Component {
     private cleared = false;
     private hudT = 0;
     private waitedTierHint = '';
-    private lastPulse = 0;
     /** 塌落慢镜剩余时间：结构砸下来的 0.35 秒里世界变慢，让大场面被看清。 */
     private slowT = 0;
     /** 矿口开放件：平台倒向另一侧后，这些被压着的件才吸得动。 */
@@ -58,6 +57,8 @@ export class SuckScene extends Component {
     private rootHinted = false;
     /** “磁力不够”提示的节流时间：抖一下没反馈，玩家会以为点不动。 */
     private lastHeavyHint = 0;
+    /** 每件自己的弹动节流：全局节流会让同一件在磁核停住时被连续弹几十次，一路弹着滑走。 */
+    private readonly lastBounceAt = new Map<string, number>();
 
     // 大场面：塔倒塌、整岛下沉
     private island: Node | null = null;
@@ -106,12 +107,12 @@ export class SuckScene extends Component {
         this.level_ = 1;
         this.cleared = false;
         this.hudT = 0;
-        this.lastPulse = 0;
         this.slowT = 0;
         this.exposed.clear();
         this.lastRootDead = null;
         this.rootHinted = false;
         this.lastHeavyHint = 0;
+        this.lastBounceAt.clear();
         this.totalMass = Math.max(1, totalSuckableMass(level));
 
         // 可吸物挂在岛体下：岛下沉时物件跟着掉，磁核留在原地把零件往上拽
@@ -251,6 +252,10 @@ export class SuckScene extends Component {
             this.hud?.hint('塔失去支撑，整座塌了');
         }
 
+        // 塌下来的件不再算“被柱子撑着”：否则拆 3 根已经塌了，残留那根还把它锁死，
+        // 玩家看得见板子倒在岛上，贴上去却吸不动，只能猜
+        for (const it of falling) this.exposed.add(it.def.id);
+
         this.sfx?.play('clank', 1.0);
         this.core?.pulse(0.4);
         lightHaptic();
@@ -344,7 +349,7 @@ export class SuckScene extends Component {
         const a = (sx * this.ezs.y - this.ezs.x * sy) / this.det;
         const b = (this.exs.x * sy - sx * this.exs.y) / this.det;
         // 拖动增益：手指走 1 像素，磁核走 1.35 像素对应的世界距离，手感更跟
-        const gain = 1.35;
+        const gain = 1.15;
         this.core.setTarget(this.startCore.x + a * gain, this.startCore.z + b * gain);
     }
 
@@ -376,18 +381,23 @@ export class SuckScene extends Component {
         for (const it of this.items) {
             if (!it.alive) continue;
             if (it.def.fixed) continue;
-            if (it.state === 'idle') {
-                if (isBlocked(it.def, remaining) && !this.exposed.has(it.def.id)) continue;
+            if (it.state === 'idle' && !it.locked) {
                 const p = it.pos;
                 const dist = Math.hypot(p.x - cx, p.z - cz);
                 if (dist > radius) continue;
+                // 三种“吸不动”必须分别给理由，否则玩家只会觉得这件点不动：
+                // 被压住（支撑还在）→ 太重（磁力不够）→ 太高（高度门槛）
+                if (isBlocked(it.def, remaining) && !this.exposed.has(it.def.id)) {
+                    this.bounce(it, 'blocked');
+                    continue;
+                }
                 if (!canSuck(it.def, this.level_)) {
-                    this.bounce(it);
+                    this.bounce(it, 'heavy');
                     continue;
                 }
                 // 高处的件够不到：塔身、塔顶只能靠塌下来才吸得动
                 if (!canReach(this.level_, it.pos.y, CORE_Y)) {
-                    this.bounce(it);
+                    this.bounce(it, 'high');
                     continue;
                 }
                 if (it.mass >= 4) it.beginStruggle(); else it.beginPull(radius, cx, cz);
@@ -445,27 +455,38 @@ export class SuckScene extends Component {
             const sec = Math.ceil(this.timeLeft);
             const pct = Math.round(ratio * 100);
             this.hud?.progress(`磁力 ${this.level_} · ${pct}% · ${String(Math.floor(sec / 60)).padStart(1, '0')}:${String(sec % 60).padStart(2, '0')}`);
-            if (ratio >= 0.55 && ratio < 0.56) this.hud?.hint('塔松了，接着吸');
+            // “塔松了”只在真有塔的关说：第 1、4 关没有塔，说出来玩家会去找一座不存在的塔
+            if (this.level.collapseGroup === 'tower' && ratio >= 0.55 && ratio < 0.56) {
+                this.hud?.hint('塔松了，接着吸');
+            }
         }
     }
 
-    private bounce(it: SuckItemView): void {
-        if (it.tumbled) return;
+    private bounce(it: SuckItemView, reason: 'blocked' | 'heavy' | 'high'): void {
         const now = performance.now();
-        if (now - this.lastPulse < 90) return;
-        this.lastPulse = now;
-        const n = it.node;
-        const base = new Vec3(n.position.x, n.position.y, n.position.z);
-        tween(n)
-            .to(0.06, { position: new Vec3(base.x + 0.06, base.y, base.z) })
-            .to(0.06, { position: new Vec3(base.x - 0.05, base.y, base.z) })
-            .to(0.06, { position: base })
-            .start();
-        this.sfx?.play('snap', 0.3);
-        if (now - this.lastHeavyHint > 2500) {
-            this.lastHeavyHint = now;
-            this.hud?.hint('这件太重，先吸小的把磁力升上去');
+        const last = this.lastBounceAt.get(it.def.id) ?? 0;
+        if (now - last < 280) return; // 同一件 280ms 内只弹一次
+        this.lastBounceAt.set(it.def.id, now);
+
+        // 位移必须打在稳定基准上、并精确落回基准。
+        // 之前拿 node.position 当起点，磁核停在一根柱子旁时每秒被弹十几次，
+        // 柱子会一路滑到岛缘（实测偏了 1.33），看起来就是“这根永远吸不掉”。
+        if (!it.tumbled && it.state === 'idle') {
+            const n = it.node;
+            const home = it.home.clone();
+            tween(n)
+                .to(0.07, { position: new Vec3(home.x + 0.035, home.y, home.z) })
+                .to(0.07, { position: new Vec3(home.x - 0.03, home.y, home.z) })
+                .to(0.07, { position: home })
+                .start();
         }
+        this.sfx?.play('snap', 0.3);
+
+        if (now - this.lastHeavyHint < 2200) return;
+        this.lastHeavyHint = now;
+        if (reason === 'heavy') this.hud?.hint('这件太重，先吸小的把磁力升上去');
+        else if (reason === 'high') this.hud?.hint('够不到——先把下面拆空，让它塌下来');
+        else this.hud?.hint('被上面压着，先吸掉撑着它的');
     }
 
     private spawnScar(it: SuckItemView): void {
@@ -538,7 +559,13 @@ export class SuckScene extends Component {
 
 function tierHint(level: number): string {
     if (level >= MAGNET_TIERS.length) return '磁力到顶了，什么都吸得动';
-    const names: Record<number, string> = { 2: '能吸齿轮了', 3: '能吸搪瓷板了', 4: '能吸塔段了', 5: '能吸塔身了', 6: '能吸岛基了' };
+    const names: Record<number, string> = {
+        2: '能吸齿轮了',
+        3: '能吸搪瓷板了',
+        4: '能吸横梁和平台了',
+        5: '能吸塔段和底座了',
+        6: '能吸岛基了',
+    };
     return names[level] ?? `磁力 ${level} 级`;
 }
 

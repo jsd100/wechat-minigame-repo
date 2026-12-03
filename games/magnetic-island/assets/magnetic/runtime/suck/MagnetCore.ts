@@ -90,8 +90,9 @@ export class MagnetCore {
         const dx = this.target.x - this.pos.x;
         const dz = this.target.z - this.pos.z;
         const dist = Math.hypot(dx, dz);
-        const maxSpeed = 9.5;
-        const accel = 46;
+        // 拖动时手指瞬时速度能到 ~10 世界单位/秒，原来 9.5 的上限会让磁核一直落在后面（不跟手）
+        const maxSpeed = 15.5;
+        const accel = 120;
         const desX = dist > 1e-4 ? (dx / dist) * Math.min(maxSpeed, dist * 14) : 0;
         const desZ = dist > 1e-4 ? (dz / dist) * Math.min(maxSpeed, dist * 14) : 0;
         this.vel.x += Math.max(-accel * dt, Math.min(accel * dt, desX - this.vel.x));
