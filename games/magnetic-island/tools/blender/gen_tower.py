@@ -109,11 +109,15 @@ def main() -> None:
                              (0.0, sy * (BODY / 2 + 0.008), PLINTH_H + BODY_H - 0.38), "#FFFDF2"))
         parts.extend(add_arch("拱窗", 0.22, 0.30, 0.035,
                               (0.0, y, PLINTH_H + BODY_H - 0.56), "#2E6F72"))
-    # 侧面窄窗。
+    # 侧面窄窗：上段一扇小窗 + 中段一扇高窗，保证 90/270 视角塔身不空。
     for sx in (-1, 1):
         x = sx * (BODY / 2 + 0.012)
         parts.append(add_box("侧窗", (0.020, 0.20, 0.28),
                              (x, 0.0, PLINTH_H + BODY_H - 0.48), "#2E6F72"))
+        parts.append(add_box("侧中窗套", (0.018, 0.26, 0.66),
+                             (sx * (BODY / 2 + 0.006), 0.0, PLINTH_H + 1.28), "#FFFDF2"))
+        parts.append(add_box("侧中窗", (0.022, 0.17, 0.52),
+                             (sx * (BODY / 2 + 0.018), 0.0, PLINTH_H + 1.22), "#2E6F72"))
 
     # 出檐 + 金四坡顶 + 尖饰。
     parts.append(add_box("出檐", (1.18, 1.18, 0.07), (0.0, 0.0, TOP_Z + 0.035), "#EFC56E", bevel=0.015))

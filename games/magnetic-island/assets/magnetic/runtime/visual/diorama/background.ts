@@ -3,7 +3,7 @@
 import { Layers, MeshRenderer, Node, Vec3, primitives, utils } from 'cc';
 import type { MaterialLibrary } from '../material-lib';
 import type { DioramaAssetKit } from './asset-kit';
-import { instantiateCloud } from './asset-kit';
+import { instantiateCloud, instantiateFarIsland } from './asset-kit';
 import { attachMesh } from '../model-kit';
 import { GeometryBuilder } from '../geo-builder';
 import { VISUAL_PALETTE } from '../../../core/visual-palette';
@@ -169,23 +169,59 @@ function buildHorizonClouds(parent: Node, lib: MaterialLibrary): void {
     attachMesh(parent, b.build(), lib.cloudPuff(VISUAL_PALETTE.cloudLit), false);
 }
 
-function buildCloudBank(parent: Node, lib: MaterialLibrary): void {
-    const white = new GeometryBuilder();
-    const shade = new GeometryBuilder();
+function buildCloudBank(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
+    if (!kit) return;
     const rnd = seeded(123);
-    const count = 14;
-    for (let i = 0; i < count; i += 1) {
-        const a = (Math.PI * 2 * i) / count + (rnd() - 0.5) * 0.18;
-        const r = 38 + rnd() * 16;
-        const s = 5.0 + rnd() * 3.4;
-        const x = Math.cos(a) * r;
-        const z = Math.sin(a) * r;
-        const y = -9.0 + rnd() * 3.0;
-        addCluster(shade, x, y - 0.9, z, s * 1.04, rnd);
-        addCluster(white, x, y, z, s, rnd);
+    const specs: Array<[number, number, number, number, 'a' | 'b']> = [];
+    for (let i = 0; i < 16; i += 1) {
+        const a = (Math.PI * 2 * i) / 16 + (rnd() - 0.5) * 0.24;
+        const r = 10.0 + rnd() * 6.0;
+        specs.push([Math.cos(a) * r, -9.1 + rnd() * 0.9, Math.sin(a) * r, 1.2 + rnd() * 0.8, i % 2 === 0 ? 'a' : 'b']);
     }
-    attachMesh(parent, shade.build(), lib.cloudTint('#D7E6E6'), false);
-    attachMesh(parent, white.build(), lib.cloudTint('#FBF8E8'), false);
+    for (const [x, y, z, scale, variant] of specs) {
+        const cloud = instantiateCloud(kit, variant);
+        if (!cloud) continue;
+        cloud.name = `云海-${variant}`;
+        cloud.setParent(parent);
+        cloud.setPosition(x, y, z);
+        cloud.setRotationFromEuler(0, Math.atan2(x, z) * 180 / Math.PI + 24, 0);
+        cloud.setScale(scale, scale * 0.75, scale);
+        const mat = lib.cloudSoft('#FFFDF2');
+        mat.setProperty('fogStart', 80);
+        mat.setProperty('fogEnd', 180);
+        for (const renderer of cloud.getComponentsInChildren(MeshRenderer)) {
+            renderer.setMaterial(mat, 0);
+            renderer.shadowCastingMode = 0;
+            renderer.receiveShadow = 0;
+        }
+    }
+}
+
+/** 远景浮岛：绕 Y 轴 8 个，半沉在云海里；雾把颜色压淡，只留剪影。 */
+function buildFarIslands(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
+    if (!kit) return;
+    const rnd = seeded(202);
+    for (let i = 0; i < 8; i += 1) {
+        const sectors = [45, 75, 105, 135, 225, 255, 285, 315];
+        const a = (sectors[i] / 180) * Math.PI + (rnd() - 0.5) * 0.10;
+        const r = 30 + rnd() * 8;
+        const scale = 0.85 + rnd() * 0.30;
+        const far = instantiateFarIsland(kit);
+        if (!far) continue;
+        far.name = `远景浮岛-${i}`;
+        far.setParent(parent);
+        far.setPosition(Math.cos(a) * r, -11.5 + rnd() * 0.8, Math.sin(a) * r);
+        far.setRotationFromEuler(0, (rnd() - 0.5) * 50, 0);
+        far.setScale(scale, scale, scale);
+        const mat = lib.hero();
+        mat.setProperty('fogStart', 30);
+        mat.setProperty('fogEnd', 80);
+        for (const renderer of far.getComponentsInChildren(MeshRenderer)) {
+            renderer.setMaterial(mat, 0);
+            renderer.shadowCastingMode = 0;
+            renderer.receiveShadow = 0;
+        }
+    }
 }
 
 /** 高空低模云：绕 Y 轴均匀布点，任意 yaw 都有 2–3 朵进画面。 */
@@ -213,8 +249,11 @@ function buildClouds(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | 
         cloud.setPosition(x, y, z);
         cloud.setRotationFromEuler(0, Math.atan2(x, z) * 180 / Math.PI + 18, 0);
         cloud.setScale(scale, scale, scale);
+        const mat = lib.cloudSoft('#FFFDF2');
+        mat.setProperty('fogStart', 80);
+        mat.setProperty('fogEnd', 180);
         for (const renderer of cloud.getComponentsInChildren(MeshRenderer)) {
-            renderer.setMaterial(lib.cloudSoft('#FFFDF2'), 0);
+            renderer.setMaterial(mat, 0);
             renderer.shadowCastingMode = 0;
             renderer.receiveShadow = 0;
         }
@@ -228,6 +267,7 @@ export function buildDioramaBackground(parent: Node, lib: MaterialLibrary, kit: 
     const rnd = seeded(97);
 
     buildClouds(host, lib, kit);
+    buildCloudBank(host, lib, kit);
 
     // 中远岛：12 个，高度从云海里冒出来，不飘在天上；任何 yaw 至少看见 2–3 个。
     const midCount = 0;

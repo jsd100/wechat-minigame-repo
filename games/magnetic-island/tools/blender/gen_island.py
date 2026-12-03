@@ -179,14 +179,18 @@ def build_cliff() -> bpy.types.Object:
         (-5.40, 1.55, ["#74502A", "#674622", "#5A3C1D"]),
     ]
 
+    # 层半径微调：一进一出形成岩阶/小悬挑，但幅度小于 4%，避免整圈退台读成蛋糕。
+    ledge = [1.0, 1.035, 0.965, 1.015, 0.925, 0.84]
     rings = []
     for li, (_z, radius, _palette) in enumerate(levels):
         pts = []
         for i in range(count):
             a = phase + li * 0.035 + (i / count) * math.tau + (rnd.random() - 0.5) * 0.085
-            rr = radius * (1.0 + (rnd.random() - 0.5) * 0.12)
+            # 同一角度跨层共用竖肋因子：形成从顶到底的岩柱/扶壁，而不是随机三角。
+            rib = 1.0 + 0.075 * math.sin(i * 2.1 + 0.4) + 0.035 * math.cos(i * 1.7 - 0.8)
+            rr = radius * ledge[li] * rib * (1.0 + (rnd.random() - 0.5) * 0.045)
             if i == 10 and li in (1, 2, 3):
-                rr -= 0.42
+                rr -= 0.38
             zz = levels[li][0] + (rnd.random() - 0.5) * 0.10
             pts.append((math.cos(a) * rr, math.sin(a) * rr, zz))
         rings.append(pts)

@@ -2,7 +2,7 @@
 import { Prefab, assetManager, instantiate, MeshRenderer, Node } from 'cc';
 
 const emptyKit = (): DioramaAssetKit => ({
-    island: null, tower: null, gear: null, crateCream: null, crateTeal: null, crateCoral: null, cloudA: null, cloudB: null,
+    island: null, tower: null, gear: null, crateCream: null, crateTeal: null, crateCoral: null, cloudA: null, cloudB: null, farIsland: null,
 });
 
 export interface DioramaAssetKit {
@@ -14,6 +14,7 @@ export interface DioramaAssetKit {
     crateCoral: Prefab | null;
     cloudA: Prefab | null;
     cloudB: Prefab | null;
+    farIsland: Prefab | null;
 }
 
 /** 加载 art bundle；不存在/未导入时返回空 kit，不抛错。 */
@@ -44,8 +45,9 @@ export function loadDioramaAssets(): Promise<DioramaAssetKit> {
                 loadPrefab('heroes/crate-coral/crate-coral'),
                 loadPrefab('heroes/cloud-a/cloud-a'),
                 loadPrefab('heroes/cloud-b/cloud-b'),
-            ]).then(([island, tower, gear, crateCream, crateTeal, crateCoral, cloudA, cloudB]) => {
-                resolve({ island, tower, gear, crateCream, crateTeal, crateCoral, cloudA, cloudB });
+                loadPrefab('heroes/far-island/far-island'),
+            ]).then(([island, tower, gear, crateCream, crateTeal, crateCoral, cloudA, cloudB, farIsland]) => {
+                resolve({ island, tower, gear, crateCream, crateTeal, crateCoral, cloudA, cloudB, farIsland });
             });
         });
     });
@@ -88,4 +90,9 @@ export function instantiateCloud(kit: DioramaAssetKit, variant: CloudVariant): N
     const prefab = variant === 'a' ? kit.cloudA : kit.cloudB;
     if (!prefab) return null;
     return instantiate(prefab) as Node;
+}
+
+export function instantiateFarIsland(kit: DioramaAssetKit): Node | null {
+    if (!kit.farIsland) return null;
+    return instantiate(kit.farIsland) as Node;
 }
