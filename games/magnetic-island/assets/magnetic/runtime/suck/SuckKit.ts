@@ -184,6 +184,10 @@ export function clearMeshCache(): void { cache.clear(); }
 export function attachItemVisual(node: Node, item: SuckItemDef, lib: MaterialLibrary): Material[] {
     const m = meshesFor(item);
     const mats: Material[] = [];
+    // 描边试过两版都失败并已撤回：
+    // 1) 放大 7% 的深色外壳直接盖住本体，满岛物件变成黑块；
+    // 2) 加 overridePipelineStates({ cullMode: FRONT }) 在微信 WebGL 下不生效，仍然全黑。
+    // 现在靠「剪影特征 + 接地阴影」把物件从背景里分离，效果已经够用，不再走描边。
     if (m.brass) {
         // 岩柱用纯色：石块贴图铺到 0.9 半径的圆柱上，1.5 次平铺会把石头放大成草垛
         const mat = item.kind === 'rock' ? lib.flat([0.63, 0.57, 0.47, 1]) : lib.brass(item.fixed ? 3 : 1);
