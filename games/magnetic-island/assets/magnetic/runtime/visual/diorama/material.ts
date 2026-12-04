@@ -11,6 +11,12 @@ export interface DioramaMaterialOptions {
     ao?: boolean;
     /** 走 transparent technique。 */
     transparent?: boolean;
+    /** 走 additive technique；用于极光、魔法阵、光丝。 */
+    additive?: boolean;
+    /** 磁极光带：顶点朝目标方向拉伸。 */
+    magnetRibbon?: boolean;
+    /** 磁流体壳：顶点沿法线低频抖动。 */
+    magnetWobble?: boolean;
     /** 跳过光照，只输出主色（天空、云、发光）。 */
     unlit?: boolean;
     /** 云专用：保留面，但把明暗压到粉白之间。 */
@@ -71,10 +77,12 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
         if (options.vertexColor) defines.USE_VERTEX_COLOR = true;
         if (options.unlit) defines.USE_UNLIT = true;
         if (options.cloud) defines.USE_CLOUD = true;
+        if (options.magnetRibbon) defines.USE_MAGNET_RIBBON = true;
+        if (options.magnetWobble) defines.USE_MAGNET_WOBBLE = true;
         const m = new Material();
         m.initialize({
             effectAsset: effect,
-            technique: options.transparent ? 1 : 0,
+            technique: options.additive ? 2 : options.transparent ? 1 : 0,
             defines,
         } as unknown as IMaterialInfo);
 
@@ -99,7 +107,7 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
 
     return {
         lit: (colorHex, options = {}) => {
-            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.alpha ?? 1}`;
+            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.additive ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.magnetRibbon ? 1 : 0}:${options.magnetWobble ? 1 : 0}:${options.alpha ?? 1}`;
             const key = options.cacheKey ? `${base}:${options.cacheKey}` : base;
             return memo(key, () => make(colorHex, options));
         },

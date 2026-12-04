@@ -19,6 +19,9 @@ CCEffect %{
         fogEnd:         { value: 75.0 }
         aoStrength:     { value: 1.0 }
         useVertexColor: { value: 0.0 }
+        magnetDir:      { value: [0, 0, 0, 0] }
+        magnetTension:  { value: 0.0 }
+        magnetTime:     { value: 0.0 }
       depthStencilState:
         depthTest: true
         depthWrite: true
@@ -41,6 +44,23 @@ CCEffect %{
           blendDstAlpha: one_minus_src_alpha
       rasterizerState:
         cullMode: back
+  - name: additive
+    passes:
+    - vert: diorama-vs:vert
+      frag: diorama-fs:frag
+      properties: *props
+      depthStencilState:
+        depthTest: true
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one
+          blendSrcAlpha: one
+          blendDstAlpha: one
+      rasterizerState:
+        cullMode: none
 }%
 
 CCProgram diorama-vs %{
@@ -56,13 +76,29 @@ CCProgram diorama-vs %{
     out vec4 v_color;
   #endif
 
+  uniform Magnet {
+    vec4 magnetDir;
+    float magnetTension;
+    float magnetTime;
+  };
+
   vec4 vert () {
     StandardVertInput In;
     CCVertInput(In);
 
     mat4 matWorld;
     CCGetWorldMatrix(matWorld);
-    vec4 world = matWorld * In.position;
+    vec3 local = In.position.xyz;
+    #if USE_MAGNET_RIBBON
+      vec2 dir = normalize(magnetDir.xz + vec2(0.0001));
+      vec2 radial = local.xz + vec2(0.0001);
+      float facing = max(0.0, dot(normalize(radial), dir));
+      local.xz += dir * facing * magnetTension * 0.06;
+    #endif
+    #if USE_MAGNET_WOBBLE
+      local += normalize(In.normal) * sin(local.y * 18.0 + magnetTime * 2.0 + local.x * 9.0) * 0.012;
+    #endif
+    vec4 world = matWorld * vec4(local, 1.0);
 
     v_worldPos = world.xyz;
     v_normal = normalize((matWorld * vec4(In.normal, 0.0)).xyz);
@@ -70,7 +106,7 @@ CCProgram diorama-vs %{
       v_color = a_color;
     #endif
 
-    return cc_matProj * (cc_matView * matWorld) * In.position;
+    return cc_matProj * (cc_matView * matWorld) * vec4(local, 1.0);
   }
 }%
 

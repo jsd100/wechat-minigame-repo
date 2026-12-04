@@ -50,3 +50,22 @@ test('Blender style kit 与色板一致', () => {
         assert.ok(src.includes(hex), `style_kit.py 缺少 ${hex}`);
     }
 });
+
+test('磁核着色器：additive、极光形变、无高光', () => {
+    const src = readFileSync(join(__dirname, '../assets/resources/effects/diorama-lit.effect'), 'utf8');
+    assert.ok(src.includes('additive'));
+    assert.ok(src.includes('USE_MAGNET_RIBBON'));
+    assert.ok(src.includes('USE_MAGNET_WOBBLE'));
+    assert.ok(src.includes('magnetTension'));
+    assert.ok(src.includes('magnetDir'));
+    for (const banned of ['specular', 'metallic', 'envMap', 'rim']) {
+        assert.ok(!src.includes(banned), `着色器不得包含 ${banned}`);
+    }
+});
+
+test('材质库：磁核预设齐全', () => {
+    const src = readFileSync(join(__dirname, '../assets/magnetic/runtime/visual/material-lib.ts'), 'utf8');
+    for (const kind of ['core', 'shell', 'star', 'seam', 'ribbon', 'field', 'thread', 'spark']) {
+        assert.ok(src.includes(`'${kind}'`), `缺少磁核材质 ${kind}`);
+    }
+});

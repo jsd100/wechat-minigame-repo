@@ -13,6 +13,8 @@ export const ENAMEL = {
 
 export const CYAN = [0.10, 0.85, 0.80, 1] as [number, number, number, number];
 
+export type MagnetMaterialKind = 'core' | 'shell' | 'star' | 'seam' | 'ribbon' | 'field' | 'thread' | 'spark';
+
 export interface TextureSet { grass: Texture2D | null; rock: Texture2D | null; brass: Texture2D | null; tuft: Texture2D | null; cloud: Texture2D | null; }
 
 export interface MaterialLibrary {
@@ -50,6 +52,8 @@ export interface MaterialLibrary {
     sprite(key: string): Material;
     /** 自发光（磁力光带 / 插座光环）。 */
     glow(color: [number, number, number, number], intensity?: number): Material;
+    /** 磁核专用预设：核、流体壳、白星、赤缝、极光带、魔法阵、光丝、粒子。 */
+    magnet(kind: MagnetMaterialKind): Material;
     /** 接地阴影：透明深色圆片，补实时阴影在低配/背光角度下的缺失。 */
     shadow(alpha?: number): Material;
     /** 纯色哑光（花瓣、远景等）。 */
@@ -172,6 +176,10 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         return m;
     };
     const hex = (color: [number, number, number, number]): string => rgbaToHex(color);
+    const magnetFallback = (colorHex: string, alpha = 1): Material => {
+        const c = hexToSrgb(colorHex);
+        return fallback([c[0], c[1], c[2], alpha], 0.9);
+    };
 
     return {
         textures: { grass, rock, brass, tuft, cloud },
@@ -294,6 +302,40 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
                 m.setProperty('emissiveScale', new Vec3(color[0] * intensity, color[1] * intensity, color[2] * intensity));
                 return m;
             })()),
+        magnet: (kind) => memo(`magnet:${kind}`, () => {
+            if (!diorama) {
+                switch (kind) {
+                    case 'core': return magnetFallback('#79CEC0', 0.90);
+                    case 'shell': return magnetFallback('#79CEC0', 0.12);
+                    case 'star': return magnetFallback('#FFFDF4');
+                    case 'seam': return magnetFallback('#FAE3A2');
+                    case 'ribbon':
+                    case 'field':
+                    case 'thread': return magnetFallback('#FFFFFF');
+                    case 'spark': return magnetFallback('#FFFDF4');
+                }
+                return magnetFallback('#FFFFFF');
+            }
+            switch (kind) {
+                case 'core':
+                    return diorama.lit('#79CEC0', { transparent: true, unlit: true, ao: false, alpha: 0.90, cacheKey: 'magnet-core' });
+                case 'shell':
+                    return diorama.lit('#79CEC0', { transparent: true, unlit: true, ao: false, alpha: 0.12, magnetWobble: true, cacheKey: 'magnet-shell' });
+                case 'star':
+                    return diorama.lit('#FFFDF4', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-star' });
+                case 'seam':
+                    return diorama.lit('#FAE3A2', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-seam' });
+                case 'ribbon':
+                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, magnetRibbon: true, cacheKey: 'magnet-ribbon' });
+                case 'field':
+                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-field' });
+                case 'thread':
+                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-thread' });
+                case 'spark':
+                    return diorama.lit('#FFFDF4', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-spark' });
+            }
+            return magnetFallback('#FFFFFF');
+        }),
         flat: (color) => memo(`flat:${hex(color)}`, () => diorama
             ? diorama.litLinear(color, { ao: false })
             : fallback([color[0], color[1], color[2], color[3]], 0.9)),
