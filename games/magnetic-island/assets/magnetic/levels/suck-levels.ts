@@ -112,7 +112,7 @@ export const suck1: SuckLevelDef = {
     collapseGroup: 'stack',
     collapseRoots: ['stack-0'],
     collapseThreshold: 1,
-    spawn: [-0.15, 0.55],
+    spawn: [-0.15, 0.95],
     sinkRatio: 0.8,
 };
 

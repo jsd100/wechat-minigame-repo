@@ -7,6 +7,8 @@ import { hexToSrgb } from '../visual/diorama/material';
 import type { MagnetFeel } from './magnet-feel';
 import {
     buildAuroraRibbon,
+    buildCoreAura,
+    buildFacetedSphere,
     buildMagnetField,
     buildSparkRing,
     buildThreadStrip,
@@ -14,7 +16,7 @@ import {
 } from './magnet-geometry';
 
 const CORE_Y = 0.52;
-const RING_Y = 0.195;
+const RING_Y = 0.30;
 
 function color4(hex: string, alpha = 1): Vec4 {
     const c = hexToSrgb(hex);
@@ -33,6 +35,7 @@ export class MagnetVisuals {
     readonly fieldRoot: Node;
 
     private readonly body: Node;
+    private readonly aura: Node;
     private readonly star: Node;
     private readonly seam: Node;
     private readonly shellA: Node;
@@ -52,34 +55,41 @@ export class MagnetVisuals {
     constructor(parent: Node, lib: MaterialLibrary) {
         this.root = ownNode('磁核视觉', parent);
 
-        this.body = ownNode('body', this.root);
-        attachMesh(this.body, utils.createMesh(primitives.sphere(0.28, { segments: 16 })), lib.magnet('core'), false);
+        this.aura = ownNode('aura', this.root);
+        this.aura.setPosition(0, 0, -0.34);
+        attachMesh(this.aura, buildCoreAura(0.82, 40), lib.magnet('aura'), false);
 
+        this.body = ownNode('body', this.root);
+        attachMesh(this.body, buildFacetedSphere(0.32, 12), lib.magnet('core'), false);
+
+        // 白星不埋在球心：压扁后贴在球面前上方，读成釉面上的高光点。
         this.star = ownNode('star', this.root);
+        this.star.setPosition(0.060, 0.085, 0.292);
+        this.star.setScale(0.26, 0.26, 0.18);
         attachMesh(this.star, utils.createMesh(primitives.sphere(0.12, { segments: 12 })), lib.magnet('star'), false);
 
         this.seam = ownNode('seam', this.body);
-        this.seam.setRotationFromEuler(0, 0, 8);
-        attachMesh(this.seam, utils.createMesh(primitives.torus(0.30, 0.006, { radialSegments: 4, tubularSegments: 32 })), lib.magnet('seam'), false);
+        this.seam.setRotationFromEuler(90, 0, 8);
+        attachMesh(this.seam, utils.createMesh(primitives.torus(0.34, 0.007, { radialSegments: 4, tubularSegments: 32 })), lib.magnet('seam'), false);
 
         this.shellA = ownNode('shell-a', this.root);
-        attachMesh(this.shellA, utils.createMesh(primitives.sphere(0.31, { segments: 12 })), lib.magnet('shell'), false);
+        attachMesh(this.shellA, utils.createMesh(primitives.sphere(0.36, { segments: 12 })), lib.magnet('shell'), false);
         this.shellB = ownNode('shell-b', this.root);
-        attachMesh(this.shellB, utils.createMesh(primitives.sphere(0.35, { segments: 12 })), lib.magnet('shell'), false);
+        attachMesh(this.shellB, utils.createMesh(primitives.sphere(0.42, { segments: 12 })), lib.magnet('shell'), false);
 
         this.ribbonMat = lib.magnet('ribbon');
         this.ribbonA = ownNode('ribbon-a', this.root);
-        this.ribbonA.setRotationFromEuler(15, 0, 0);
-        attachMesh(this.ribbonA, buildAuroraRibbon(0.46, 0.055, 48), this.ribbonMat, false);
+        this.ribbonA.setRotationFromEuler(62, 0, 8);
+        attachMesh(this.ribbonA, buildAuroraRibbon(0.44, 0.160, 48, 0.09, 2), this.ribbonMat, false);
         this.ribbonB = ownNode('ribbon-b', this.root);
-        this.ribbonB.setRotationFromEuler(-55, 0, 0);
-        attachMesh(this.ribbonB, buildAuroraRibbon(0.54, 0.035, 36), this.ribbonMat, false);
+        this.ribbonB.setRotationFromEuler(-18, 0, -18);
+        attachMesh(this.ribbonB, buildAuroraRibbon(0.60, 0.120, 36, 0.07, 3), this.ribbonMat, false);
 
         this.fieldRoot = ownNode('field-root', this.root);
         this.fieldRoot.setPosition(0, RING_Y - CORE_Y, 0);
         this.fieldPulse = ownNode('field-pulse', this.fieldRoot);
         this.fieldMat = lib.magnet('field');
-        this.fieldMat.setProperty('mainColor', color4(MAGNET_COLORS.teal));
+        this.fieldMat.setProperty('mainColor', color4(MAGNET_COLORS.field));
         attachMesh(this.fieldPulse, buildMagnetField(), this.fieldMat, false);
 
         this.thread = ownNode('thread', this.root);
@@ -97,10 +107,10 @@ export class MagnetVisuals {
         const gold = combo >= 8;
         if (gold === this.gold) return;
         this.gold = gold;
-        const field = gold ? MAGNET_COLORS.gold : MAGNET_COLORS.teal;
+        const field = gold ? MAGNET_COLORS.gold : MAGNET_COLORS.field;
         const seam = gold ? MAGNET_COLORS.gold : MAGNET_COLORS.cream;
         this.fieldMat.setProperty('mainColor', color4(field));
-        this.seamMat.setProperty('mainColor', color4(seam));
+        this.seamMat.setProperty('mainColor', color4(seam, 0.65));
     }
 
     pulse(strength: number): void {
@@ -119,13 +129,15 @@ export class MagnetVisuals {
         this.body.setRotationFromEuler(0, this.time * 10, 0);
         this.star.setRotationFromEuler(0, -this.time * 7, 0);
         this.body.setScale(1 + snap * 0.12, 1 - snap * 0.08, 1 + snap * 0.12);
+        const auraScale = 1 + snap * 0.08;
+        this.aura.setScale(auraScale, auraScale, 1);
         this.seam.setRotationFromEuler(0, 0, 8 + tension * 8);
 
         this.shellA.setRotationFromEuler(0, this.time * 16, 0);
         this.shellB.setRotationFromEuler(0, -this.time * 11, 0);
 
-        this.ribbonA.setRotationFromEuler(15 + tension * 10, this.time * 18, 0);
-        this.ribbonB.setRotationFromEuler(-55 - tension * 8, -this.time * 12, 0);
+        this.ribbonA.setRotationFromEuler(62 + tension * 8, this.time * 18, 8);
+        this.ribbonB.setRotationFromEuler(-18 - tension * 5, -this.time * 12, -18);
         const stretch = 1 + tension * 0.14;
         this.ribbonA.setScale(stretch, 1, stretch);
         this.ribbonB.setScale(1 + tension * 0.08, 1, 1 + tension * 0.08);
@@ -153,7 +165,7 @@ export class MagnetVisuals {
             this.spark.setRotationFromEuler(0, this.time * 40, 0);
         }
 
-        this.star.setScale(1 + snap * 0.15, 1 + snap * 0.15, 1 + snap * 0.15);
+        this.star.setScale(0.26 * (1 + snap * 0.15), 0.26 * (1 + snap * 0.15), 0.18 * (1 + snap * 0.15));
         this.pulseScale += (1 - this.pulseScale) * Math.min(1, dt * 6);
     }
 

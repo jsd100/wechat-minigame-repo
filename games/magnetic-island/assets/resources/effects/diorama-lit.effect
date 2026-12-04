@@ -43,7 +43,7 @@ CCEffect %{
           blendSrcAlpha: one_minus_src_alpha
           blendDstAlpha: one_minus_src_alpha
       rasterizerState:
-        cullMode: back
+        cullMode: none
   - name: additive
     passes:
     - vert: diorama-vs:vert
@@ -156,6 +156,17 @@ CCProgram diorama-fs %{
       // 低模粉彩需要一点饱和度，否则在浅青天空下所有暖色都会发灰。
       float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
       color = mix(vec3(gray), color, 1.02);
+      #if USE_MAGNET_CORE
+        // 实体磁核：一颗低模釉球也要有明确的高光点和一圈冷色边缘，
+        // 否则在浅色草地上会读成“发光的白点”，没有重量。
+        vec3 viewDir = normalize(cc_cameraPos.xyz - v_worldPos);
+        vec3 halfDir = normalize(l + viewDir);
+        color *= mix(0.44, 0.98, smoothstep(-0.75, 0.95, n.y));
+        float spec = pow(max(dot(n, halfDir), 0.0), 42.0);
+        float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.2);
+        color += vec3(0.95, 1.0, 0.96) * spec * 1.05;
+        color += vec3(0.12, 0.55, 0.49) * rim * 0.85;
+      #endif
     #endif
 
     float ao = 1.0;
@@ -170,6 +181,13 @@ CCProgram diorama-fs %{
     float fogFactor = smoothstep(fogStart, fogEnd, dist);
     color = mix(color, fogColor.rgb, fogFactor);
 
-    return CCFragOutput(vec4(color, mainColor.a));
+    float alpha = mainColor.a;
+    #if USE_VERTEX_ALPHA
+      #if USE_VERTEX_COLOR
+        // 只给磁核的魔法阵/极光用：逐顶点 alpha 控制亮弱，避免 additive 整片过曝。
+        alpha *= v_color.a;
+      #endif
+    #endif
+    return CCFragOutput(vec4(color, alpha));
   }
 }%

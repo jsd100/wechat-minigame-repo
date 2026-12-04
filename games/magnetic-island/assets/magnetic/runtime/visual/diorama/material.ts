@@ -17,6 +17,10 @@ export interface DioramaMaterialOptions {
     magnetRibbon?: boolean;
     /** 磁流体壳：顶点沿法线低频抖动。 */
     magnetWobble?: boolean;
+    /** 实体磁核：增加镜面高光与冷色边缘。 */
+    magnetCore?: boolean;
+    /** 顶点色 A 参与输出 alpha；用于魔法阵/极光的分段亮度。 */
+    vertexAlpha?: boolean;
     /** 跳过光照，只输出主色（天空、云、发光）。 */
     unlit?: boolean;
     /** 云专用：保留面，但把明暗压到粉白之间。 */
@@ -79,6 +83,8 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
         if (options.cloud) defines.USE_CLOUD = true;
         if (options.magnetRibbon) defines.USE_MAGNET_RIBBON = true;
         if (options.magnetWobble) defines.USE_MAGNET_WOBBLE = true;
+        if (options.magnetCore) defines.USE_MAGNET_CORE = true;
+        if (options.vertexAlpha) defines.USE_VERTEX_ALPHA = true;
         const m = new Material();
         m.initialize({
             effectAsset: effect,
@@ -107,11 +113,11 @@ export function createDioramaMaterials(effect: EffectAsset): DioramaMaterialLibr
 
     return {
         lit: (colorHex, options = {}) => {
-            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.additive ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.magnetRibbon ? 1 : 0}:${options.magnetWobble ? 1 : 0}:${options.alpha ?? 1}`;
+            const base = `lit:${colorHex}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.additive ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.magnetRibbon ? 1 : 0}:${options.magnetWobble ? 1 : 0}:${options.magnetCore ? 1 : 0}:${options.vertexAlpha ? 1 : 0}:${options.alpha ?? 1}`;
             const key = options.cacheKey ? `${base}:${options.cacheKey}` : base;
             return memo(key, () => make(colorHex, options));
         },
-        litLinear: (color, options = {}) => memo(`lin:${color.join(',')}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${color[3]}`, () => makeRaw(color, options)),
+        litLinear: (color, options = {}) => memo(`lin:${color.join(',')}:${options.vertexColor ? 1 : 0}:${options.ao === false ? 0 : 1}:${options.transparent ? 1 : 0}:${options.unlit ? 1 : 0}:${options.cloud ? 1 : 0}:${options.magnetCore ? 1 : 0}:${options.vertexAlpha ? 1 : 0}:${color[3]}`, () => makeRaw(color, options)),
         hero: () => memo('hero', () => make('#FFFFFF', { vertexColor: true, ao: true })),
         sky: () => memo('sky', () => make(VISUAL_PALETTE.skyTop, { unlit: true, ao: false })),
         cloud: (alpha = 1) => memo(`cloud:${alpha}`, () => make('#FFFFFF', { transparent: true, unlit: true, ao: false, alpha })),

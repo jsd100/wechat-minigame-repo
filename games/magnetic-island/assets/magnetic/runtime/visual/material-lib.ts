@@ -13,7 +13,7 @@ export const ENAMEL = {
 
 export const CYAN = [0.10, 0.85, 0.80, 1] as [number, number, number, number];
 
-export type MagnetMaterialKind = 'core' | 'shell' | 'star' | 'seam' | 'ribbon' | 'field' | 'thread' | 'spark';
+export type MagnetMaterialKind = 'core' | 'shell' | 'star' | 'seam' | 'ribbon' | 'ribbonGlow' | 'field' | 'thread' | 'spark' | 'aura';
 
 export interface TextureSet { grass: Texture2D | null; rock: Texture2D | null; brass: Texture2D | null; tuft: Texture2D | null; cloud: Texture2D | null; }
 
@@ -305,34 +305,41 @@ export async function loadMaterials(standard: EffectAsset | null): Promise<Mater
         magnet: (kind) => memo(`magnet:${kind}`, () => {
             if (!diorama) {
                 switch (kind) {
-                    case 'core': return magnetFallback('#79CEC0', 0.90);
-                    case 'shell': return magnetFallback('#79CEC0', 0.12);
+                    case 'core': return magnetFallback('#2A948C', 0.96);
+                    case 'shell': return magnetFallback('#9BF0E4', 0.10);
                     case 'star': return magnetFallback('#FFFDF4');
                     case 'seam': return magnetFallback('#FAE3A2');
                     case 'ribbon':
+                    case 'ribbonGlow':
                     case 'field':
                     case 'thread': return magnetFallback('#FFFFFF');
                     case 'spark': return magnetFallback('#FFFDF4');
+                    case 'aura': return magnetFallback('#9CF8EE');
                 }
                 return magnetFallback('#FFFFFF');
             }
             switch (kind) {
                 case 'core':
-                    return diorama.lit('#79CEC0', { transparent: true, unlit: true, ao: false, alpha: 0.90, cacheKey: 'magnet-core' });
+                    // 实体核：深青釉色 + 真光照 + 专用镜面高光，不能再做成浅色平涂光球。
+                    return diorama.lit('#2A948C', { ao: false, magnetCore: true, cacheKey: 'magnet-core' });
                 case 'shell':
-                    return diorama.lit('#79CEC0', { transparent: true, unlit: true, ao: false, alpha: 0.12, magnetWobble: true, cacheKey: 'magnet-shell' });
+                    return diorama.lit('#9BF0E4', { transparent: true, unlit: true, ao: false, alpha: 0.14, magnetWobble: true, cacheKey: 'magnet-shell' });
                 case 'star':
-                    return diorama.lit('#FFFDF4', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-star' });
+                    return diorama.lit('#FFFDF4', { additive: true, unlit: true, ao: false, alpha: 0.90, cacheKey: 'magnet-star' });
                 case 'seam':
-                    return diorama.lit('#FAE3A2', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-seam' });
+                    return diorama.lit('#FAE3A2', { additive: true, unlit: true, ao: false, alpha: 0.65, cacheKey: 'magnet-seam' });
                 case 'ribbon':
-                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, magnetRibbon: true, cacheKey: 'magnet-ribbon' });
+                    return diorama.lit('#FFFFFF', { vertexColor: true, vertexAlpha: true, transparent: true, unlit: true, ao: false, magnetRibbon: true, cacheKey: 'magnet-ribbon' });
+                case 'ribbonGlow':
+                    return diorama.lit('#E8FFFB', { vertexColor: true, vertexAlpha: true, transparent: true, unlit: true, ao: false, alpha: 0.12, cacheKey: 'magnet-ribbon-glow' });
                 case 'field':
-                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-field' });
+                    return diorama.lit('#FFFFFF', { vertexColor: true, vertexAlpha: true, transparent: true, unlit: true, ao: false, cacheKey: 'magnet-field' });
                 case 'thread':
-                    return diorama.lit('#FFFFFF', { vertexColor: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-thread' });
+                    return diorama.lit('#FFFFFF', { vertexColor: true, vertexAlpha: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-thread' });
                 case 'spark':
-                    return diorama.lit('#FFFDF4', { additive: true, unlit: true, ao: false, cacheKey: 'magnet-spark' });
+                    return diorama.lit('#FFFDF4', { vertexColor: true, vertexAlpha: true, additive: true, unlit: true, ao: false, cacheKey: 'magnet-spark' });
+                case 'aura':
+                    return diorama.lit('#D8FFF8', { vertexColor: true, vertexAlpha: true, transparent: true, unlit: true, ao: false, cacheKey: 'magnet-aura' });
             }
             return magnetFallback('#FFFFFF');
         }),

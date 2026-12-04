@@ -6,7 +6,7 @@ import { MagnetFeel } from './magnet-feel';
 import { MagnetVisuals } from './magnet-visuals';
 
 const CORE_Y = 0.52;
-export const MAGNET_RING_Y = 0.195;
+export const MAGNET_RING_Y = 0.30;
 
 export class MagnetCore {
     readonly node: Node;
@@ -26,6 +26,7 @@ export class MagnetCore {
         this.node.layer = Layers.Enum.DEFAULT;
         this.node.setParent(parent);
         this.pos.set(spawn[0], CORE_Y, spawn[1]);
+        this.target.set(spawn[0], CORE_Y, spawn[1]);
         this.node.setPosition(this.pos);
         this.visuals = new MagnetVisuals(this.node, lib);
     }

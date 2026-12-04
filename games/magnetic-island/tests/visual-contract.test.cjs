@@ -38,9 +38,13 @@ test('着色器：哑光、顶点色与雾', () => {
     const src = readFileSync(join(__dirname, '../assets/resources/effects/diorama-lit.effect'), 'utf8');
     assert.ok(src.includes('a_color'));
     assert.ok(src.includes('cc_fog') || src.includes('fogColor'));
-    for (const banned of ['specular', 'metallic', 'envMap', 'rim']) {
+    for (const banned of ['specular', 'metallic', 'envMap']) {
         assert.ok(!src.includes(banned), `着色器不得包含 ${banned}`);
     }
+    // 低模哑光仍是主语言；rim 只允许出现在磁核专用分支里，不能扩散到岛体。
+    const coreAt = src.indexOf('#if USE_MAGNET_CORE');
+    assert.ok(coreAt >= 0, '缺少磁核高光分支');
+    assert.ok(src.indexOf('rim') > coreAt, 'rim 只能存在于 USE_MAGNET_CORE 分支内');
 });
 
 test('Blender style kit 与色板一致', () => {
@@ -51,14 +55,16 @@ test('Blender style kit 与色板一致', () => {
     }
 });
 
-test('磁核着色器：additive、极光形变、无高光', () => {
+test('磁核着色器：additive、极光形变、核高光', () => {
     const src = readFileSync(join(__dirname, '../assets/resources/effects/diorama-lit.effect'), 'utf8');
     assert.ok(src.includes('additive'));
     assert.ok(src.includes('USE_MAGNET_RIBBON'));
     assert.ok(src.includes('USE_MAGNET_WOBBLE'));
+    assert.ok(src.includes('USE_MAGNET_CORE'));
+    assert.ok(src.includes('USE_VERTEX_ALPHA'));
     assert.ok(src.includes('magnetTension'));
     assert.ok(src.includes('magnetDir'));
-    for (const banned of ['specular', 'metallic', 'envMap', 'rim']) {
+    for (const banned of ['specular', 'metallic', 'envMap']) {
         assert.ok(!src.includes(banned), `着色器不得包含 ${banned}`);
     }
 });
