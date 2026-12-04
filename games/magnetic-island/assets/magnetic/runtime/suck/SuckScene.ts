@@ -372,6 +372,9 @@ export class SuckScene extends Component {
 
     private onTouchStart(e: EventTouch): void {
         if (!this.running || !this.core) return;
+        // 关卡创建时视口还没稳定，worldToScreen() 会先用 CSS 尺度；高 DPR 手机上
+        // 触摸坐标却是画布物理像素，不重标定会让拖动被放大 2–3 倍，球一碰就冲到边缘。
+        this.calibrate();
         const loc = e.getLocation();
         this.dragging = true;
         this.startScreen.set(loc.x, loc.y, 0);
