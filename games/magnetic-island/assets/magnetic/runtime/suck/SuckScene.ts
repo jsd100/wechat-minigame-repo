@@ -415,6 +415,7 @@ export class SuckScene extends Component {
             this.comboT -= step;
             if (this.comboT <= 0) this.combo = 0;
         }
+        this.core.setCombo(this.combo);
 
         const remaining = new Set<string>();
         for (const it of this.items) if (it.alive) remaining.add(it.def.id);
@@ -450,9 +451,11 @@ export class SuckScene extends Component {
                     this.bounce(it, 'high');
                     continue;
                 }
+                this.core.attract(it.mass, it.pos.x, it.pos.z);
                 if (it.mass >= 4) it.beginStruggle(); else it.beginPull(radius, cx, cz);
             }
             if (it.update(step, cx, cz, radius)) {
+                this.core.absorb(it.mass);
                 gained += it.mass;
                 this.combo += 1;
                 this.comboT = 2.0;
