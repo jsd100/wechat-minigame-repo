@@ -95,54 +95,51 @@ function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
     const brass = new GeometryBuilder();
     const enamel = new GeometryBuilder();
     const ink = new GeometryBuilder();
-    // 实心搪瓷箱 + 黄铜四角与上下箍：从任何角度都读成一个完整构件
-    enamel.add({ geometry: box(w - 0.06, h - 0.09, d - 0.06) });
+    // 奶油/青搪瓷塔身占主导，黄铜只留细角柱、一道腰线和出檐。
+    // 旧版满身黄铜框会把 3~4 段叠起来读成一摞金箱子。
+    const bw = w * 0.94;
+    const bd = d * 0.94;
+    // 顶帽段（h≈0.5）：矮鼓座 + 四坡金顶 + 尖饰，叠在塔段上就是灯塔顶。
+    if (h <= 0.62) {
+        enamel.add({ geometry: box(bw, h * 0.62, bd), position: v(0, -h * 0.19, 0) });
+        brass.add({ geometry: box(bw + 0.05, 0.03, bd + 0.05), position: v(0, h * 0.03, 0) });
+        brass.add({ geometry: primitives.cone(w * 0.42, h * 0.80, { radialSegments: 4 }), position: v(0, h * 0.30, 0), rotation: v(0, 45, 0) });
+        brass.add({ geometry: sph(0.038, 6), position: v(0, h * 0.76, 0) });
+        return { brass: brass.build(), enamel: enamel.build(), ink: ink.build() };
+    }
+    enamel.add({ geometry: box(bw, h * 0.96, bd) });
+    const post = Math.max(0.026, w * 0.045);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        brass.add({ geometry: box(0.055, h, 0.055), position: v(sx * (w / 2 - 0.027), 0, sz * (d / 2 - 0.027)) });
-        // 角柱两端螺栓头：塔身读成“装配起来的”，不是一整块塑料
-        brass.add({ geometry: sph(0.026, 6), position: v(sx * (w / 2 - 0.027), h / 2 - 0.012, sz * (d / 2 - 0.027)) });
-        brass.add({ geometry: sph(0.026, 6), position: v(sx * (w / 2 - 0.027), -h / 2 + 0.012, sz * (d / 2 - 0.027)) });
+        brass.add({ geometry: box(post, h * 0.98, post), position: v(sx * (bw / 2 - post / 2), 0, sz * (bd / 2 - post / 2)) });
     }
-    for (const sy of [-1, 1]) {
-        brass.add({ geometry: box(w, 0.05, 0.05), position: v(0, sy * h / 2, d / 2 - 0.025) });
-        brass.add({ geometry: box(w, 0.05, 0.05), position: v(0, sy * h / 2, -d / 2 + 0.025) });
-        brass.add({ geometry: box(0.05, 0.05, d), position: v(w / 2 - 0.025, sy * h / 2, 0) });
-        brass.add({ geometry: box(0.05, 0.05, d), position: v(-w / 2 + 0.025, sy * h / 2, 0) });
-    }
-    // 腰线：中间一道外扩黄铜带，把塔身切成上下两段，比例上更像“一层”
-    brass.add({ geometry: box(w + 0.018, 0.035, d + 0.018) });
-    // 顶檐：外扩薄板，在下面压出一条硬阴影。外扩量加倍，檐口投在塔身上的暗带更明显
-    brass.add({ geometry: box(w + 0.11, 0.038, d + 0.11), position: v(0, h / 2 - 0.016, 0) });
-    brass.add({ geometry: box(w + 0.06, 0.022, d + 0.06), position: v(0, h / 2 - 0.042, 0) });
-    // 窗：前后两面各一扇。窗洞从 w*0.3/h*0.26 放大到 w*0.46/h*0.40——
-    // 原来那两小条在 600px 屏上只有几个像素，根本看不见，塔就只是一个素箱子
+    // 一道腰线 + 上檐，给叠起来的塔段提供水平分界。
+    brass.add({ geometry: box(bw + 0.012, 0.028, bd + 0.012), position: v(0, -h * 0.10, 0) });
+    brass.add({ geometry: box(bw + 0.07, 0.032, bd + 0.07), position: v(0, h / 2 - 0.018, 0) });
+    // 窗：前后两面各一扇深色竖窗，窗框用塔身同色，不再加金框。
     for (const sz of [-1, 1]) {
-        ink.add({ geometry: box(w * 0.46, h * 0.40, 0.02), position: v(0, h * 0.04, sz * (d / 2 - 0.034)) });
-        brass.add({ geometry: box(w * 0.52, 0.018, 0.024), position: v(0, h * 0.04 + h * 0.215, sz * (d / 2 - 0.038)) });
-        brass.add({ geometry: box(w * 0.52, 0.018, 0.024), position: v(0, h * 0.04 - h * 0.215, sz * (d / 2 - 0.038)) });
-        brass.add({ geometry: box(0.018, h * 0.45, 0.024), position: v(w * 0.255, h * 0.04, sz * (d / 2 - 0.038)) });
-        brass.add({ geometry: box(0.018, h * 0.45, 0.024), position: v(-w * 0.255, h * 0.04, sz * (d / 2 - 0.038)) });
-        // 中梃：把窗分成两格，读成“窗”而不是“一块黑板”
-        brass.add({ geometry: box(0.014, h * 0.40, 0.022), position: v(0, h * 0.04, sz * (d / 2 - 0.040)) });
+        ink.add({ geometry: box(w * 0.34, h * 0.34, 0.02), position: v(0, h * 0.07, sz * (bd / 2 - 0.012)) });
+    }
+    // 侧面窄窗，保证 90/270 视角塔身不空。
+    for (const sx of [-1, 1]) {
+        ink.add({ geometry: box(0.02, h * 0.26, d * 0.20), position: v(sx * (bw / 2 - 0.012), h * 0.07, 0) });
     }
     return { brass: brass.build(), enamel: enamel.build(), ink: ink.build() };
 }
 
 function buildBase(w: number, h: number, d: number): SuckMeshes {
     const brass = new GeometryBuilder();
+    const enamel = new GeometryBuilder();
     const ink = new GeometryBuilder();
-    brass.add({ geometry: cyl(w / 2, w / 2 * 0.86, h, 20) });
-    // 口沿：外翻厚唇，俯视时最先看到的就是这一圈，读成“一个能往里装东西的口”
-    brass.add({ geometry: torus(w / 2 * 0.99, 0.05), position: v(0, h / 2, 0) });
-    // 桶口内芯：深色圆盘沉在唇沿下面，这样顶面不是一块实心黄铜，而是一个“口”
-    ink.add({ geometry: cyl(w / 2 * 0.80, w / 2 * 0.80, h * 0.10, 18), position: v(0, h / 2 - h * 0.06, 0) });
-    // 两道侧箍：位置一上一下错开，桶身读成有箍的容器，不再是光溜溜一根柱
-    brass.add({ geometry: torus(w / 2 * 0.96, 0.032), position: v(0, h * 0.20, 0) });
-    brass.add({ geometry: torus(w / 2 * 0.93, 0.032), position: v(0, -h * 0.22, 0) });
-    // 底裙：底边一圈略外扩，接地处有厚度，不会看着像插进地里
-    brass.add({ geometry: cyl(w / 2 * 0.90, w / 2 * 0.90, h * 0.06, 20), position: v(0, -h / 2 + h * 0.03, 0) });
-    return { brass: brass.build(), enamel: null, ink: ink.build() };
+    // 青釉水桶：桶身是搪瓷，黄铜只做口沿、两道箍和底裙。
+    enamel.add({ geometry: cyl(w / 2 * 0.92, w / 2 * 0.82, h * 0.90, 20) });
+    brass.add({ geometry: torus(w / 2 * 0.93, 0.045), position: v(0, h / 2 * 0.96, 0) });
+    brass.add({ geometry: torus(w / 2 * 0.90, 0.030), position: v(0, h * 0.18, 0) });
+    brass.add({ geometry: torus(w / 2 * 0.87, 0.030), position: v(0, -h * 0.22, 0) });
+    brass.add({ geometry: cyl(w / 2 * 0.86, w / 2 * 0.86, h * 0.05, 20), position: v(0, -h / 2 + h * 0.025, 0) });
+    ink.add({ geometry: cyl(w / 2 * 0.58, w / 2 * 0.58, h * 0.08, 18), position: v(0, h / 2 * 0.88, 0) });
+    return { brass: brass.build(), enamel: enamel.build(), ink: ink.build() };
 }
+
 function buildRock(w: number, h: number, d: number): SuckMeshes {
     const b = new GeometryBuilder();
     // 主块：七棱柱，稍微歪一点，避免正对镜头时读成一个圆桶
@@ -190,18 +187,18 @@ export function attachItemVisual(node: Node, item: SuckItemDef, lib: MaterialLib
     // 现在靠「剪影特征 + 接地阴影」把物件从背景里分离，效果已经够用，不再走描边。
     if (m.brass) {
         // 岩柱用纯色：石块贴图铺到 0.9 半径的圆柱上，1.5 次平铺会把石头放大成草垛
-        const mat = item.kind === 'rock' ? lib.flat([0.63, 0.57, 0.47, 1]) : lib.brass(item.fixed ? 3 : 1);
+        const mat = item.kind === 'rock' ? lib.flat([0.63, 0.57, 0.47, 1]) : lib.brassDim(item.fixed ? 3 : 1.6);
         attachMesh(node, m.brass, mat, !item.fixed);
         mats.push(mat);
     }
     if (m.enamel) {
-        const c = ENAMEL[item.color ?? 'cream'];
+        const c = item.kind === 'base' ? ENAMEL.teal : ENAMEL[item.color ?? 'cream'];
         const mat = lib.enamel(c);
         attachMesh(node, m.enamel, mat, true);
         mats.push(mat);
     }
     // 窗洞/开口：近黑的哑光面，把“实心块”破开一块，视觉上才有内部空间
-    if (m.ink) attachMesh(node, m.ink, lib.flat([0.10, 0.13, 0.15, 1]), false);
+    if (m.ink) attachMesh(node, m.ink, lib.flat(item.kind === 'base' ? [0.09, 0.30, 0.30, 1] : [0.10, 0.13, 0.15, 1]), false);
     return mats;
 }
 

@@ -118,10 +118,10 @@ export class HomeScene extends Component {
         const g = node.addComponent(Graphics) as Graphics;
         // 用叠加的矩形近似竖向渐变（Graphics 没有渐变填充）
         // 上半屏几乎不挡（要看得见天空和云），只在文字与底部按钮区轻轻加厚
-        const bands = 14;
+        const bands = 10;
         for (let i = 0; i < bands; i += 1) {
             const k = i / (bands - 1);            // 0 = 屏底，1 = 屏顶
-            const a = Math.round(8 + 96 * k * k * k);
+            const a = Math.round(3 + 30 * k * k * k);
             g.fillColor = new Color(246, 239, 222, a);
             const y0 = -H / 2 + (H / bands) * i;
             g.rect(-this.W / 2, y0, this.W, H / bands + 1);
@@ -130,9 +130,9 @@ export class HomeScene extends Component {
         // 标题背后一块柔光，让深棕字压在云上也读得清
         const soft = this.newNode('标题柔光', this.node);
         const sg = soft.addComponent(Graphics) as Graphics;
-        for (let i = 0; i < 6; i += 1) {
-            const r = 150 + i * 46;
-            sg.fillColor = new Color(250, 245, 232, 22);
+        for (let i = 0; i < 4; i += 1) {
+            const r = 170 + i * 64;
+            sg.fillColor = new Color(250, 245, 232, 7);
             sg.ellipse(0, 0, r, r * 0.42);
             sg.fill();
         }

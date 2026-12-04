@@ -1,0 +1,75 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "03d47f02-9b38-49a4-a07f-a60a36a7d46f",
+  "files": [],
+  "subMetas": {
+    "ccf97": {
+      "importer": "gltf-mesh",
+      "uuid": "03d47f02-9b38-49a4-a07f-a60a36a7d46f@ccf97",
+      "displayName": "",
+      "id": "ccf97",
+      "name": "far-island-mesh.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 78
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4d878": {
+      "importer": "gltf-scene",
+      "uuid": "03d47f02-9b38-49a4-a07f-a60a36a7d46f@4d878",
+      "displayName": "",
+      "id": "4d878",
+      "name": "far-island.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "03d47f02-9b38-49a4-a07f-a60a36a7d46f@ccf97"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [],
+      "scenes": [
+        "03d47f02-9b38-49a4-a07f-a60a36a7d46f@4d878"
+      ]
+    }
+  }
+}

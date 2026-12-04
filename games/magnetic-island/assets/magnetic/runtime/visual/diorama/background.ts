@@ -228,7 +228,7 @@ function buildFarIslands(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKi
 function buildClouds(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
     if (!kit) return;
     const specs: Array<[number, number, number, number, 'a' | 'b']> = [
-        [-2.6, 3.2, -16.0, 1.15, 'a'],
+        [-9.5, 2.2, -17.0, 1.05, 'a'],
         [2.8, 2.6, -17.0, 0.95, 'b'],
         [2.6, 3.2, 16.0, 1.05, 'a'],
         [-2.8, 2.6, 17.0, 0.90, 'b'],

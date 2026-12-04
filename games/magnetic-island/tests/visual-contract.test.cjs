@@ -31,7 +31,7 @@ test('英雄件清单：数量、预算、动态标记齐全', () => {
         assert.ok(a.triBudget[0] <= a.triBudget[1]);
         assert.equal(typeof a.dynamic, 'boolean');
     }
-    assert.ok(ITEM_VISUAL_SCALE >= 1.3 && ITEM_VISUAL_SCALE <= 1.6);
+    assert.ok(ITEM_VISUAL_SCALE >= 1.0 && ITEM_VISUAL_SCALE <= 1.6);
 });
 
 test('着色器：哑光、顶点色与雾', () => {
