@@ -33,7 +33,7 @@
 | 绷紧 / 拽脱手感 | 25 | 22.5 | 0.25s 绷紧 / 0.12s 拽脱 / 0.9s 回弹；轻小件 0.06–0.08s 直接粘 |
 | 地面范围可读性 | 20 | 18.5 | 70% 断弧 + 8 菱形节点；亮弧外径 = `fieldTarget`；8 yaw 下均可见 |
 | 色板与材质 | 15 | 13.8 | 青釉核、白/青极光、青色魔法阵，与低模粉彩岛体同语言 |
-| 性能与鲁棒性 | 15 | 14.0 | 96/96 规则测试、`check` 通过、微信包 3.832953 MiB |
+| 性能与鲁棒性 | 15 | 14.0 | 96/96 规则测试、`check` 通过、微信包 3.832950 MiB |
 | **合计** | **100** | **91.8** | **≥90，通过** |
 
 一票否决项：
@@ -74,7 +74,7 @@ npm run check
 
 npm run build:magnetic:playtest
 # build/wechatgame-playtest
-# 4,019,143 bytes = 3.832953 MiB < 4 MiB
+# 4,019,139 bytes = 3.832950 MiB < 4 MiB
 # 基线 4,003,538 bytes，增量 15,605 bytes
 
 npm run typecheck --workspace=magnetic-island
