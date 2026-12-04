@@ -34,6 +34,14 @@ test('中件 0.22 秒、轻件 0.07 秒；轻件不拉长', () => {
     assert.equal(light.phase, 'hold');
 });
 
+test('轻件 hold 不保留可读张力，也不拉光丝', () => {
+    const f = new MagnetFeel();
+    f.attract(0.4);
+    f.update(FEEL.LIGHT_TENSION);
+    assert.equal(f.phase, 'hold');
+    assert.ok(f.tension <= 0.03, `轻件不应有可读张力，实际 ${f.tension}`);
+});
+
 test('提前吸走立即 snap，不补等 0.28 秒', () => {
     const f = new MagnetFeel();
     f.attract(6);

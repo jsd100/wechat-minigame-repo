@@ -17,7 +17,7 @@ export const FEEL = {
 
 export type FeelPhase = 'idle' | 'tension' | 'hold' | 'snap' | 'settle';
 
-const LIGHT_HOLD = 0.25;
+const LIGHT_HOLD = 0;
 const EPS = 1e-6;
 
 export class MagnetFeel {

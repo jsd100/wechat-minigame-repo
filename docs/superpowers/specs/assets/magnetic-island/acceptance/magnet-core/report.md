@@ -33,12 +33,12 @@
 | 绷紧 / 拽脱手感 | 25 | 22.5 | 0.25s 绷紧 / 0.12s 拽脱 / 0.9s 回弹；轻小件 0.06–0.08s 直接粘 |
 | 地面范围可读性 | 20 | 18.5 | 70% 断弧 + 8 菱形节点；亮弧外径 = `fieldTarget`；8 yaw 下均可见 |
 | 色板与材质 | 15 | 13.8 | 青釉核、白/青极光、青色魔法阵，与低模粉彩岛体同语言 |
-| 性能与鲁棒性 | 15 | 14.0 | 95/95 规则测试、`check` 通过、微信包 3.832953 MiB |
+| 性能与鲁棒性 | 15 | 14.0 | 96/96 规则测试、`check` 通过、微信包 3.832953 MiB |
 | **合计** | **100** | **91.8** | **≥90，通过** |
 
 一票否决项：
 - 地面范围可读性：18.5 / 20，通过。
-- 玩法回归：`npm test --workspace=magnetic-island` 95/95 pass，通过。
+- 玩法回归：`npm test --workspace=magnetic-island` 96/96 pass，通过。
 
 补充：另做了一次 9 维“任意角度美术语言”审计（轮廓、材质、极光、地面、色板、8 yaw、3 pitch、相似度），加权 **90.3 / 100**；两套口径都过 90。
 
@@ -67,7 +67,7 @@
 
 ```bash
 npm test --workspace=magnetic-island
-# 95/95 pass
+# 96/96 pass
 
 npm run check
 # Magnetic Island project checks passed.
