@@ -10,24 +10,24 @@
 npm run build:magnetic:playtest
 ```
 
-产物目录：`games/magnetic-island/build/wechatgame-playtest/`。配置文件 `build.wechatgame.playtest.json`：非 debug、微信测试号 `touristappid`、`separateEngine:false`。
+产物目录：`games/magnetic-island/build/wechatgame-playtest/`。配置文件 `build.wechatgame.playtest.json`：非 debug、正式 AppID `wxfe75abd39720dee6`、`separateEngine:false`。
 
 | 指标 | 本次实测（2026-12-04） | 说明 |
 |---|---:|---|
-| 试玩包 | **4,019,156 bytes = 3.832966 MiB** | 低于微信 4 MiB 代码包上限，真机预览优先用这档 |
+| 试玩包 | **4,019,162 bytes = 3.832972 MiB** | 低于微信 4 MiB 代码包上限，真机预览优先用这档 |
 | release 包 | 3,493,084 bytes = 3.331 MiB | 正式 AppID，无插件权限时的提审包 |
 | 引擎插件包 | 2,178,080 bytes = 2.077 MiB | 需微信后台添加 Cocos 引擎插件授权 |
-| 调试包 | 6,803,033 bytes = 6.488 MiB | 仅模拟器/开发，不可直接真机预览 |
+| 调试包 | 6,803,299 bytes = 6.488132 MiB | 仅模拟器/开发，不可直接真机预览 |
 
 包体会随素材和构建变化，试玩前重新测量，不要只抄表。
 
 ### 在微信开发者工具里打开
 
 1. 开发者工具 → 导入项目 → 目录选择 `games/magnetic-island/build/wechatgame-playtest`。
-2. AppID：试玩配置是测试号 `touristappid`。若要用正式 AppID `wxfe75abd39720dee6` 扫码真机，只改**产物目录**里的 `project.config.json`，不要改源构建配置。
+2. AppID：试玩配置已写正式 AppID `wxfe75abd39720dee6`，导入后不需要再改产物。若工具里显示游客号，先确认导入的是 `build/wechatgame-playtest`，并检查该目录的 `project.config.json` 是否为正式号。
 3. 编译后先在模拟器看首屏，再点「开始游戏」；真机预览用「预览」扫码。
 
-> 开发者工具的 CLI/自动化通道可能拒绝测试号；自动化验收时只改产物内的 AppID，不改源配置。
+> 开发者工具登录的微信号需要是该小游戏的开发者；构建时若产物出现 `touristappid`，`tools/build-wechatgame.cjs` 会直接报错退出，不会静默生成游客包。
 
 ## 2. 操作
 

@@ -56,7 +56,7 @@ npm run dev:cocos:breakfast
 npm run dev:cocos:magnetic
 ```
 
-微信小游戏主包/小游戏代码包上限为 4 MiB。调试包只用于模拟器；需要真机预览或上传时使用 `build:magnetic:playtest` 或 release 配置。
+微信小游戏主包/小游戏代码包上限为 4 MiB。调试包只用于模拟器；需要真机预览或上传时使用 `build:magnetic:playtest`。磁力浮岛两个构建命令都写正式 AppID `wxfe75abd39720dee6`，构建脚本会拒绝 `touristappid` 产物。
 
 ## 目录边界
 

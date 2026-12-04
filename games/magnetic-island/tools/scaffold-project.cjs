@@ -55,7 +55,7 @@ write('build.wechatgame.json', JSON.stringify({
     debug: true,
     packages: {
         wechatgame: {
-            appid: 'touristappid',
+            appid: 'wxfe75abd39720dee6',
             orientation: 'portrait',
         },
     },

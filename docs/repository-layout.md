@@ -31,8 +31,8 @@
 | `node tools/check-documentation.cjs` | 根 `tools/check-documentation.cjs` | 验证日常文档与归档的本地链接、从零教程入口；不检查游戏运行或外部 URL。 |
 | `npm run build:breakfast` | 早餐 `tools/build-wechatgame.cjs` | 本地发布构建，需 Creator 与早餐启动页扩展，不上传发布。 |
 | `npm run dev:cocos:breakfast` | 早餐 `tools/open-creator.cjs` | 打开早餐 Creator，脚本按自身位置定位工程；一次只受控一个 Creator。 |
-| `npm run build:magnetic` | 磁力浮岛 `tools/build-wechatgame.cjs` | 默认调试构建，测试号，产物 `build/wechatgame`；需 Creator 3.8.8。 |
-| `npm run build:magnetic:playtest` | 磁力浮岛 `tools/build-wechatgame.cjs` + `build.wechatgame.playtest.json` | 非 debug 试玩包，产物 `build/wechatgame-playtest`；真机预览优先用这档。 |
+| `npm run build:magnetic` | 磁力浮岛 `tools/build-wechatgame.cjs` | 默认调试构建，正式 AppID，产物 `build/wechatgame`；需 Creator 3.8.8。 |
+| `npm run build:magnetic:playtest` | 磁力浮岛 `tools/build-wechatgame.cjs` + `build.wechatgame.playtest.json` | 非 debug 试玩/提审包，正式 AppID，产物 `build/wechatgame-playtest`；真机预览优先用这档。 |
 | `npm run dev:cocos:magnetic` | 磁力浮岛 `tools/open-creator.cjs` | 打开磁力浮岛 Creator；与早餐工程不能同时受控。 |
 
 `npm install` / `npm ci` 按根清单恢复依赖，采用 npm 默认物理提升，不强制嵌套。`.tooling` 与 Cocos 扩展的独立锁文件保留。版本化的构建、检查和素材维护脚本是稳定开发入口，不是一次性临时脚本。

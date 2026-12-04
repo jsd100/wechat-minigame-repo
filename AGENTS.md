@@ -40,7 +40,8 @@ npm run dev:cocos:magnetic
 - 磁核视觉目标是 **C · 流体核 + 极光外环**，任意角度美术语言按 90% 为硬标准；验收必须走实际关卡，不能用 `styleLab` 代替（`styleLab` 不建关卡、不建磁核）。
 - 视觉改动不得改吸附判定、质量、半径、结算或关卡规则；若确实要动关卡数据，先确认是否属于用户要求。
 - 高 DPR 触摸必须在 `SuckScene.onTouchStart` 记录起点前重新 `calibrate()`；触摸坐标是画布物理像素，不能沿用关卡创建时的 CSS 尺度。
-- 微信试玩包当前 `4,019,156 bytes = 3.832966 MiB`，低于 4 MiB；调试包 6.488 MiB 只用于模拟器。新素材上线前重新测包体和 draw calls。
+- 微信试玩包当前 `4,019,162 bytes = 3.832972 MiB`，低于 4 MiB；调试包 6.488132 MiB 只用于模拟器。新素材上线前重新测包体和 draw calls。
+- 日常只保留两个打包命令：`npm run build:magnetic`（模拟器调试）与 `npm run build:magnetic:playtest`（真机预览/提审），两者都写正式 AppID `wxfe75abd39720dee6`；`tools/build-wechatgame.cjs` 会拒绝 `touristappid` 产物。
 - 磁核验收证据在 `docs/superpowers/specs/assets/magnetic-island/acceptance/magnet-core/`，报告含 8 yaw / 3 pitch、91.8 分自评和拖动修复数据。
 
 ## 多游戏目录约定

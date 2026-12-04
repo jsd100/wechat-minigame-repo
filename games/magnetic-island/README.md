@@ -2,7 +2,7 @@
 
 游戏 ID：`magnetic-island`。本目录拥有完整 Cocos Creator 3.8.8 LTS 工程、源码、素材、存档、AppID、构建配置和产物；不是共享玩法包。
 
-当前状态：**五关磁力吞噬原型**（`suck-1` 到 `suck-5`，验证“吸附升级 → 结构塌落 → 吸沉整岛”的核心爽感）。设计依据见 [设计稿](../../docs/superpowers/specs/2026-12-01-magnetic-island-design.md)，原型范围见 [实施计划](../../docs/superpowers/plans/2026-12-02-magnetic-island-prototype.md)。调试/试玩构建仍用微信测试号 `touristappid`；`build.wechatgame.release.json` 与 `build.wechatgame.engine-plugin.json` 已写正式 AppID `wxfe75abd39720dee6`，正式提审前再按账号权限核对。
+当前状态：**五关磁力吞噬原型**（`suck-1` 到 `suck-5`，验证“吸附升级 → 结构塌落 → 吸沉整岛”的核心爽感）。设计依据见 [设计稿](../../docs/superpowers/specs/2026-12-01-magnetic-island-design.md)，原型范围见 [实施计划](../../docs/superpowers/plans/2026-12-02-magnetic-island-prototype.md)。日常只保留两个打包命令：`npm run build:magnetic`（模拟器调试）和 `npm run build:magnetic:playtest`（真机预览/提审），两者都写正式 AppID `wxfe75abd39720dee6`。
 
 ## 工程与所有权
 
@@ -10,8 +10,8 @@
 - `settings/`：Creator 工程设置。
 - `tools/`：本游戏的构建、类型检查、身份检查和素材维护脚本。
 - `tests/`：纯逻辑测试及最小测试声明。
-- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、测试号、`separateEngine:false`）；`build.wechatgame.release.json`：正式包配置（正式 AppID、非 debug）；`build.wechatgame.engine-plugin.json`：引擎插件包配置（正式 AppID、`separateEngine:true`）。`build/` 为产物（不入库）。
-- **包体四档（2026-12-04 本机构建）**：debug `6,803,033 bytes = 6.488 MiB`（开发用，仅模拟器）→ 试玩包 `4,019,156 bytes = 3.832966 MiB`（低于 4 MiB，真机预览起步）→ release `3,493,084 bytes = 3.331 MiB`（无插件权限时的提审包）→ 引擎插件 `2,178,080 bytes = 2.077 MiB`（需后台插件授权）。重新构建后以实际测量为准。
+- `build.wechatgame.json`：微信调试构建配置（正式 AppID，debug 开）；`build.wechatgame.playtest.json`：试玩/提审包配置（正式 AppID、非 debug、`separateEngine:false`）；`build.wechatgame.release.json`：正式包配置（正式 AppID、非 debug，供公共布局检查与可选发布）；`build.wechatgame.engine-plugin.json`：引擎插件包配置（正式 AppID、`separateEngine:true`）。`build/` 为产物（不入库）。
+- **包体四档（2026-12-04 本机构建）**：debug `6,803,299 bytes = 6.488132 MiB`（开发用，仅模拟器）→ 试玩包 `4,019,162 bytes = 3.832972 MiB`（低于 4 MiB，真机预览起步）→ release `3,493,084 bytes = 3.331 MiB`（无插件权限时的提审包）→ 引擎插件 `2,178,080 bytes = 2.077 MiB`（需后台插件授权）。重新构建后以实际测量为准。
 - 资源 Bundle 分包 `tools/subpackage-wechat.cjs` 已写但不启用：Cocos 手工改 bundle 路径后 `loadBundle` 在微信里不认，正路是引擎插件。
 - `settings/v2/packages/engine.json`：引擎模块白名单，只保留渲染/UI/Tween 相关模块；新增依赖物理、动画、粒子等功能时必须同步开启，否则构建产物缺模块。
 - 原型不引入 Cocos 物理模块；所有运动由 Tween 或自写轻量位移实现；结构判定为离散规则。
@@ -78,11 +78,16 @@ npm run dev:cocos:magnetic
 
 ### 工程检查
 
-`npm run check --workspace=magnetic-island` 检查工程 UUID、Creator 版本、测试号 AppID 与配置中不出现其他游戏的身份。
+`npm run check --workspace=magnetic-island` 检查工程 UUID、Creator 版本、正式 AppID 与配置中不出现其他游戏的身份。
 
-## 试玩包
+## 两个打包命令
 
-`npm run build:magnetic:playtest` 生成 `build/wechatgame-playtest/`，操作说明、关卡思路与观察重点见 [试玩指南](playtest-guide.md)。
+| 命令 | 产物 | 用途 |
+|---|---|---|
+| `npm run build:magnetic` | `build/wechatgame/` | 模拟器调试；debug 包约 6.5 MiB，不做真机预览 |
+| `npm run build:magnetic:playtest` | `build/wechatgame-playtest/` | 真机预览与提审；非 debug，低于 4 MiB |
+
+两个命令都写正式 AppID `wxfe75abd39720dee6`；`tools/build-wechatgame.cjs` 会校验产物的 `project.config.json`，发现 `touristappid` 或与配置不一致会直接失败。操作说明、关卡思路与观察重点见 [试玩指南](playtest-guide.md)。
 
 ## 验收记录
 

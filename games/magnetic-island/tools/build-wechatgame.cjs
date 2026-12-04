@@ -1,12 +1,13 @@
 const { spawnSync } = require('node:child_process');
-const { statSync } = require('node:fs');
+const { readFileSync, statSync } = require('node:fs');
 const path = require('node:path');
 
 const projectDir = path.resolve(__dirname, '..');
-// 默认调试包；COCOS_BUILD_CONFIG=build.wechatgame.playtest.json 生成试玩包（非 debug + 微信引擎分离）
+// 默认调试包；COCOS_BUILD_CONFIG=build.wechatgame.playtest.json 生成试玩包（非 debug）
 const configPath = path.resolve(projectDir, process.env.COCOS_BUILD_CONFIG || 'build.wechatgame.json');
-const { buildPath, outputName } = require(configPath);
+const { buildPath, outputName, packages } = require(configPath);
 const outputDir = path.resolve(projectDir, buildPath.replace(/^project:\/\//, ''), outputName);
+const expectedAppid = packages?.wechatgame?.appid;
 function findRepoRoot(start) {
     let current = start;
     while (true) {
@@ -51,4 +52,14 @@ for (const filename of ['game.js', 'game.json', 'project.config.json']) {
     }
 }
 
-console.log(`微信小游戏包已生成于 ${outputDir}（配置 ${path.basename(configPath)}）`);
+const projectConfig = JSON.parse(readFileSync(path.join(outputDir, 'project.config.json'), 'utf8'));
+if (projectConfig.appid !== expectedAppid) {
+    console.error(`构建产物 AppID ${projectConfig.appid} 与配置 ${expectedAppid} 不一致。`);
+    process.exit(1);
+}
+if (projectConfig.appid === 'touristappid') {
+    console.error('构建产物仍在使用测试号 touristappid，请检查构建配置。');
+    process.exit(1);
+}
+
+console.log(`微信小游戏包已生成于 ${outputDir}（配置 ${path.basename(configPath)}，AppID ${projectConfig.appid}）`);
