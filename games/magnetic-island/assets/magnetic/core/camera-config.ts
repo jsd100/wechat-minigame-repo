@@ -3,6 +3,6 @@
 export const CAMERA_CONFIG = {
     fovDeg: 43,
     pitchDeg: 25,
-    framingScale: 1.25,
+    framingScale: 1.20,
     islandWidthRatio: 0.75,
 } as const;

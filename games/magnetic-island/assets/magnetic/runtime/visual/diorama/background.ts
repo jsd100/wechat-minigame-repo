@@ -201,21 +201,21 @@ function buildCloudBank(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit
 function buildFarIslands(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
     if (!kit) return;
     const rnd = seeded(202);
-    for (let i = 0; i < 8; i += 1) {
-        const sectors = [45, 75, 105, 135, 225, 255, 285, 315];
+    for (let i = 0; i < 6; i += 1) {
+        const sectors = [55, 85, 145, 215, 275, 325];
         const a = (sectors[i] / 180) * Math.PI + (rnd() - 0.5) * 0.10;
-        const r = 30 + rnd() * 8;
-        const scale = 0.85 + rnd() * 0.30;
+        const r = 24 + rnd() * 6;
+        const scale = 1.05 + rnd() * 0.35;
         const far = instantiateFarIsland(kit);
         if (!far) continue;
         far.name = `远景浮岛-${i}`;
         far.setParent(parent);
-        far.setPosition(Math.cos(a) * r, -11.5 + rnd() * 0.8, Math.sin(a) * r);
+        far.setPosition(Math.cos(a) * r, -11.4 + rnd() * 0.9, Math.sin(a) * r);
         far.setRotationFromEuler(0, (rnd() - 0.5) * 50, 0);
         far.setScale(scale, scale, scale);
         const mat = lib.hero();
-        mat.setProperty('fogStart', 30);
-        mat.setProperty('fogEnd', 80);
+        mat.setProperty('fogStart', 40);
+        mat.setProperty('fogEnd', 118);
         for (const renderer of far.getComponentsInChildren(MeshRenderer)) {
             renderer.setMaterial(mat, 0);
             renderer.shadowCastingMode = 0;
@@ -228,8 +228,8 @@ function buildFarIslands(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKi
 function buildClouds(parent: Node, lib: MaterialLibrary, kit: DioramaAssetKit | null): void {
     if (!kit) return;
     const specs: Array<[number, number, number, number, 'a' | 'b']> = [
-        [-9.5, 2.2, -17.0, 1.05, 'a'],
-        [2.8, 2.6, -17.0, 0.95, 'b'],
+        [-5.2, 4.6, -18.0, 1.05, 'a'],
+        [5.2, 4.0, -17.0, 0.85, 'b'],
         [2.6, 3.2, 16.0, 1.05, 'a'],
         [-2.8, 2.6, 17.0, 0.90, 'b'],
         [-16.0, 3.1, -2.6, 1.05, 'b'],

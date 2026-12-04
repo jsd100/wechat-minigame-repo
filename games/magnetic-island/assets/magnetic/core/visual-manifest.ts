@@ -45,4 +45,4 @@ export const HERO_ASSETS: VisualAssetSpec[] = [
 ];
 
 /** 可吸物件的视觉放大：只放大视觉，吸附判定仍用 def.size。 */
-export const ITEM_VISUAL_SCALE = 1.15;
+export const ITEM_VISUAL_SCALE = 1.0;

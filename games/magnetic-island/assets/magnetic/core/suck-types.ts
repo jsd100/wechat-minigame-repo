@@ -22,6 +22,8 @@ export interface SuckItemDef {
     supportBy?: string[];
     /** 不可吸（岩石、混凝土），只挡路。 */
     fixed?: boolean;
+    /** 视觉：塔段顶部是否带灯塔顶（仅影响建模，不参与规则）。 */
+    roof?: boolean;
 }
 
 /** 主岛上方的浮岛：支柱拆到阈值就整座倾倒。 */

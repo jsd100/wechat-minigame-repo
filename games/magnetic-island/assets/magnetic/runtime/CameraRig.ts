@@ -29,6 +29,7 @@ export class CameraRig extends Component {
     private shakeAmp = 0;
     private shakeT = 0;
     private readonly SHAKE_LIFE = 0.25;
+    private framingScale: number = CAMERA_CONFIG.framingScale;
     private snapProxy: { yaw: number } | null = null;
 
     bind(cameraNode: Node, camera: Camera | null): void {
@@ -43,7 +44,8 @@ export class CameraRig extends Component {
      * @param halfW 布局半宽（X 方向）
      * @param halfD 布局半深（Z 方向，相对 center）
      */
-    focus(center: Vec3, halfW: number, halfD: number, halfH?: number): void {
+    focus(center: Vec3, halfW: number, halfD: number, halfH?: number, framingScale: number = CAMERA_CONFIG.framingScale): void {
+        this.framingScale = framingScale;
         // 视点略低于岛面：岛心落在屏幕 49% 左右，上方留给天空和提示、下方只留一窄条云
         this.target.set(center.x, center.y - 0.3, center.z);
         this.halfW = halfW;
@@ -68,7 +70,7 @@ export class CameraRig extends Component {
         // 竖向需求：纵深按 sin(pitch) 压缩、高度按 cos(pitch) 投影，不能用 halfH 直接除，
         // 否则竖塔会把相机推得过远
         const dVertical = (this.halfD * Math.sin(this.pitchDeg * DEG2RAD) + this.halfH * Math.cos(this.pitchDeg * DEG2RAD) + 0.5) / Math.tan(vFov / 2);
-        return Math.max(dHorizontal, dVertical) * CAMERA_CONFIG.framingScale;
+        return Math.max(dHorizontal, dVertical) * this.framingScale;
     }
 
     /** 距离向当前视角的合适值缓慢靠拢（每帧调用）。 */

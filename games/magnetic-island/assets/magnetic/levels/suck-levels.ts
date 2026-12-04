@@ -72,7 +72,8 @@ const stackItems: SuckItemDef[] = STACK_IDS.map((id, i) => ({
     id, kind: 'tower' as const, mass: i === 0 ? 12 : 9,
     pos: [1.15, G + 0.32 + i * 0.5, 1.55] as [number, number, number],
     size: [0.62, 0.48, 0.62] as [number, number, number],
-    color: (['coral', 'cream', 'teal', 'cream'] as SuckColor[])[i],
+    color: (['cream', 'teal', 'cream', 'teal'] as SuckColor[])[i],
+    roof: i === STACK_IDS.length - 1,
     supportBy: i > 0 ? [STACK_IDS[i - 1]] : undefined,
     group: 'stack',
 }));

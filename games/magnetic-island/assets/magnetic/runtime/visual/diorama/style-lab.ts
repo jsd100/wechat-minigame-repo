@@ -84,6 +84,7 @@ export function decorateStyleHeroes(island: Node, lib: MaterialLibrary, kit: Dio
     towerRoot.setParent(island);
     towerRoot.setPosition(-1.32, 0.18, 0.08);
     towerRoot.setRotationFromEuler(0, 14, 0);
+    shadowDisc(island, lib, -1.32, 0.08, 0.58, 0.52, 0.20);
     const towerNode = kit ? instantiateTower(kit) : null;
     if (towerNode) {
         towerNode.setParent(towerRoot);

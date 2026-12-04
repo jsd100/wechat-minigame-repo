@@ -90,7 +90,10 @@ export class SuckItemView {
         else attachItemVisual(this.spin, def, lib);
         // 视觉放大 1.3：俯视 30° 下 0.7 米的件在 600px 屏上只有 25px，放大才认得出是什么。
         // 只放大视觉，吸附判定仍用 def.size，手感不变
-        this.spin.setScale(ITEM_VISUAL_SCALE, ITEM_VISUAL_SCALE, ITEM_VISUAL_SCALE);
+        const small = def.kind === 'gear' || def.kind === 'beam' || def.kind === 'panel' || def.kind === 'rock' ? 0.82 : 1.0;
+        const s = ITEM_VISUAL_SCALE * small;
+        const sy = def.kind === 'tower' ? ITEM_VISUAL_SCALE * 1.16 : s;
+        this.spin.setScale(s, sy, s);
         if (this.spinYaw) this.spin.setRotationFromEuler(0, this.spinYaw, 0);
         this.shadow = this.attachShadow(parent, def, lib);
     }

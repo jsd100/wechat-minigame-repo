@@ -905,7 +905,7 @@ export class GameBootstrap extends Component {
         // 取景：叶轮顶端落在顶部文字下方，岛底落在提示文字上方，断桥一行不被按钮遮挡
         if (mode === 'home') {
             // 首页把岛压到画面下半部当背景，上方留给标题
-            rig.focus(new Vec3(0, 4.2, 0), ISLAND_RADIUS + 1.6, ISLAND_RADIUS + 1.6, 2.2);
+            rig.focus(new Vec3(0, 4.2, 0), ISLAND_RADIUS + 1.6, ISLAND_RADIUS + 1.6, 2.2, 1.40);
         } else if (mode === 'suck') {
             // 吞噬玩法没有高塔要装：焦点压在岛面上，岛占满画面中段
             rig.focus(new Vec3(0, 0.45, 0), ISLAND_RADIUS + 0.25, ISLAND_RADIUS + 0.05, 3.6);

@@ -19,7 +19,7 @@ export interface SuckMeshes { brass: Mesh | null; enamel: Mesh | null; ink: Mesh
 const cache = new Map<string, SuckMeshes>();
 
 function keyOf(item: SuckItemDef): string {
-    return `${item.kind}|${item.size.map((n) => n.toFixed(2)).join(',')}`;
+    return `${item.kind}|${item.size.map((n) => n.toFixed(2)).join(',')}|${item.roof ? 'roof' : ''}`;
 }
 
 function buildScrew(w: number, h: number, d: number): SuckMeshes {
@@ -91,7 +91,7 @@ function buildBeam(w: number, h: number, d: number): SuckMeshes {
     }
     return { brass: b.build(), enamel: null, ink: null };
 }
-function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
+function buildTowerSeg(w: number, h: number, d: number, roof = false): SuckMeshes {
     const brass = new GeometryBuilder();
     const enamel = new GeometryBuilder();
     const ink = new GeometryBuilder();
@@ -99,8 +99,16 @@ function buildTowerSeg(w: number, h: number, d: number): SuckMeshes {
     // 旧版满身黄铜框会把 3~4 段叠起来读成一摞金箱子。
     const bw = w * 0.94;
     const bd = d * 0.94;
-    // 顶帽段（h≈0.5）：矮鼓座 + 四坡金顶 + 尖饰，叠在塔段上就是灯塔顶。
+    // 矮塔段（h≈0.5）：默认只做塔身和薄檐；只有最顶一段 roof=true 才加四坡金顶。
     if (h <= 0.62) {
+        if (!roof) {
+            enamel.add({ geometry: box(bw, h * 0.96, bd) });
+            brass.add({ geometry: box(bw + 0.018, 0.022, bd + 0.018), position: v(0, -h * 0.12, 0) });
+            brass.add({ geometry: box(bw + 0.030, 0.022, bd + 0.030), position: v(0, h * 0.46, 0) });
+            for (const sz of [-1, 1]) ink.add({ geometry: box(w * 0.34, h * 0.30, 0.02), position: v(0, h * 0.05, sz * (bd / 2 - 0.012)) });
+            for (const sx of [-1, 1]) ink.add({ geometry: box(0.02, h * 0.24, d * 0.18), position: v(sx * (bw / 2 - 0.012), h * 0.05, 0) });
+            return { brass: brass.build(), enamel: enamel.build(), ink: ink.build() };
+        }
         enamel.add({ geometry: box(bw, h * 0.62, bd), position: v(0, -h * 0.19, 0) });
         brass.add({ geometry: box(bw + 0.05, 0.03, bd + 0.05), position: v(0, h * 0.03, 0) });
         brass.add({ geometry: primitives.cone(w * 0.42, h * 0.80, { radialSegments: 4 }), position: v(0, h * 0.30, 0), rotation: v(0, 45, 0) });
@@ -166,7 +174,7 @@ export function meshesFor(item: SuckItemDef): SuckMeshes {
         case 'gear': out = buildGear(w, h); break;
         case 'panel': out = buildPanel(w, h, d); break;
         case 'beam': out = buildBeam(w, h, d); break;
-        case 'tower': out = buildTowerSeg(w, h, d); break;
+        case 'tower': out = buildTowerSeg(w, h, d, !!item.roof); break;
         case 'base': out = buildBase(w, h, d); break;
         case 'rock': out = buildRock(w, h, d); break;
         default: out = buildScrew(w, h, d); break;

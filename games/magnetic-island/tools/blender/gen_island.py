@@ -87,6 +87,9 @@ def build_top() -> bpy.types.Object:
     lip_start = len(verts)
     for x, y, _ in outer:
         verts.append((x * 1.022, y * 1.022, -0.14))
+    under_start = len(verts)
+    for x, y, _ in outer:
+        verts.append((x * 1.008, y * 1.008, -0.23))
 
     faces = []
     for i in range(SEG):
@@ -94,11 +97,17 @@ def build_top() -> bpy.types.Object:
     for i in range(SEG):
         j = (i + 1) % SEG
         faces.append((1 + i, lip_start + i, lip_start + j, 1 + j))
+        faces.append((lip_start + i, under_start + i, under_start + j, lip_start + j))
 
     obj = make_object("grass-top", verts, faces)
     attr = kit.ensure_color_attr(obj)
     for v in obj.data.vertices:
-        color = GRASS_MID if v.index <= SEG else GRASS_SHADE
+        if v.index <= SEG:
+            color = GRASS_MID
+        elif v.index < under_start:
+            color = GRASS_SHADE
+        else:
+            color = "#64713F"
         r, g, b, a = kit.hex_to_rgba(color)
         attr.data[v.index].color = (r, g, b, a)
     kit.shade_flat(obj)
@@ -187,10 +196,16 @@ def build_cliff() -> bpy.types.Object:
         for i in range(count):
             a = phase + li * 0.035 + (i / count) * math.tau + (rnd.random() - 0.5) * 0.085
             # 同一角度跨层共用竖肋因子：形成从顶到底的岩柱/扶壁，而不是随机三角。
-            rib = 1.0 + 0.075 * math.sin(i * 2.1 + 0.4) + 0.035 * math.cos(i * 1.7 - 0.8)
-            rr = radius * ledge[li] * rib * (1.0 + (rnd.random() - 0.5) * 0.045)
-            if i == 10 and li in (1, 2, 3):
-                rr -= 0.38
+            if li == 0:
+                # 顶环保持规整，交给草唇盖住；轮廓起伏只放在草线以下。
+                rr = 3.10 * (1.0 + (rnd.random() - 0.5) * 0.008)
+            else:
+                rib = 1.0 + 0.11 * math.sin(i * 2.1 + 0.4) + 0.05 * math.cos(i * 1.7 - 0.8)
+                rr = radius * ledge[li] * rib * (1.0 + (rnd.random() - 0.5) * 0.035)
+                if i in (3, 7) and li <= 3:
+                    rr -= 0.24
+                elif i == 10 and li in (1, 2, 3):
+                    rr -= 0.32
             zz = levels[li][0] + (rnd.random() - 0.5) * 0.10
             pts.append((math.cos(a) * rr, math.sin(a) * rr, zz))
         rings.append(pts)
@@ -223,7 +238,7 @@ def build_cliff() -> bpy.types.Object:
         for i in range(count):
             j = (i + 1) % count
             p1, p2, p3, p4 = top[i], bot[i], bot[j], top[j]
-            col = palette[rnd.randrange(len(palette))]
+            col = palette[(i // 2) % len(palette)]
             add_tri(p1, p2, p3, col)
             add_tri(p1, p3, p4, col)
 
@@ -281,7 +296,6 @@ def build_slab(name: str, location, size, rot_z: float, color: str) -> bpy.types
 def main() -> None:
     kit.reset_scene()
     parts = [build_top(), build_cliff()]
-
     rnd = random.Random(77)
 
     # 草顶色斑：扁平的黄绿/深绿色块，模仿参考图草面的补丁。
