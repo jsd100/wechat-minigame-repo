@@ -1,26 +1,25 @@
-// 磁核：浮在岛面上的发光球 + 两圈反向旋转的黄铜环 + 贴地的吸附范围环。
-// 只负责“在哪、多大”，吸附判定在 SuckScene。
-import { Layers, Node, Vec3, primitives, utils } from 'cc';
+// 磁核：负责“在哪、多大、被谁吸住”；造型与形变在 MagnetVisuals。
+// 吸附判定仍在 SuckScene，这里只接收视觉事件，不改任何物理数值。
+import { Layers, Node, Vec3 } from 'cc';
 import type { MaterialLibrary } from '../visual/material-lib';
-const MAGNET_CYAN: [number, number, number, number] = [0.475, 0.808, 0.753, 1];
-import { attachMesh } from '../visual/model-kit';
-import { GeometryBuilder } from '../visual/geo-builder';
+import { MagnetFeel } from './magnet-feel';
+import { MagnetVisuals } from './magnet-visuals';
 
 const CORE_Y = 0.52;
-const RING_Y = 0.195;
+export const MAGNET_RING_Y = 0.195;
 
 export class MagnetCore {
     readonly node: Node;
-    private readonly shell: Node;
-    private readonly ringA: Node;
-    private readonly ringB: Node;
-    private readonly fieldNode: Node;
+    private readonly visuals: MagnetVisuals;
     private readonly target = new Vec3();
     private readonly pos = new Vec3();
     private readonly vel = new Vec3();
+    private readonly pullDir = new Vec3();
+    private readonly feel = new MagnetFeel();
     private fieldScale = 1;
     private fieldTarget = 1;
-    private spin = 0;
+    private pullDistance = 0;
+    private combo = 0;
 
     constructor(parent: Node, lib: MaterialLibrary, spawn: [number, number] = [0, 0]) {
         this.node = new Node('磁核');
@@ -28,45 +27,7 @@ export class MagnetCore {
         this.node.setParent(parent);
         this.pos.set(spawn[0], CORE_Y, spawn[1]);
         this.node.setPosition(this.pos);
-
-        this.shell = new Node('core');
-        this.shell.layer = Layers.Enum.DEFAULT;
-        this.shell.setParent(this.node);
-
-        const body = new Node('body');
-        body.layer = Layers.Enum.DEFAULT;
-        body.setParent(this.shell);
-        // 用自发光球体：磁核要在任何角度都亮
-        attachMesh(body, utils.createMesh(primitives.sphere(0.30, { segments: 20 })), lib.glow(MAGNET_CYAN, 2.2), false);
-        // 内核一点白，避免整团糊成一个色块
-        const core = new Node('inner');
-        core.layer = Layers.Enum.DEFAULT;
-        core.setParent(this.shell);
-        attachMesh(core, utils.createMesh(primitives.sphere(0.17, { segments: 14 })), lib.flat([1, 1, 1, 1]), false);
-
-        this.ringA = this.makeRing('环A', lib, 0.42, 0.03);
-        this.ringB = this.makeRing('环B', lib, 0.52, 0.022);
-        // 水平主环 + 微微倾斜的第二环：从 30° 俯视看是一个盘，不是水滴
-        this.ringA.setRotationFromEuler(0, 0, 0);
-        this.ringB.setRotationFromEuler(24, 0, 0);
-
-        // 贴地吸附环
-        this.fieldNode = new Node('吸附环');
-        this.fieldNode.layer = Layers.Enum.DEFAULT;
-        this.fieldNode.setParent(this.node);
-        this.fieldNode.setPosition(0, RING_Y - CORE_Y, 0);
-        const fm = new GeometryBuilder();
-        fm.add({ geometry: primitives.torus(1, 0.024, { radialSegments: 6, tubularSegments: 56 }) });
-        fm.add({ geometry: primitives.torus(0.90, 0.010, { radialSegments: 6, tubularSegments: 56 }) });
-        attachMesh(this.fieldNode, fm.build(), lib.glow(MAGNET_CYAN, 1.25), false);
-    }
-
-    private makeRing(name: string, lib: MaterialLibrary, radius: number, tube: number): Node {
-        const n = new Node(name);
-        n.layer = Layers.Enum.DEFAULT;
-        n.setParent(this.shell);
-        attachMesh(n, utils.createMesh(primitives.torus(radius, tube, { radialSegments: 6, tubularSegments: 36 })), lib.brass(2), false);
-        return n;
+        this.visuals = new MagnetVisuals(this.node, lib);
     }
 
     /** 岛上的圆形障碍（固定岩柱）：磁核推不过去，只能贴着边绕。 */
@@ -107,8 +68,42 @@ export class MagnetCore {
     /** 目标半径（世界单位）。 */
     setFieldRadius(r: number): void { this.fieldTarget = r; }
 
-    /** 吸附时的脉冲反馈。 */
-    pulse(strength = 0.08): void { this.fieldScale = 1 + strength; }
+    /** 结构事件（塌落/下沉/升级）的旧脉冲；与吸附 snap 分开。 */
+    pulse(strength = 0.08): void {
+        this.fieldScale = 1 + strength;
+        this.visuals.pulse(strength);
+    }
+
+    /** 物件刚进入吸附态：只接受视觉计时，不延迟玩法。 */
+    attract(mass: number, x: number, z: number): boolean {
+        if (!this.feel.attract(mass)) return false;
+        const dx = x - this.pos.x;
+        const dz = z - this.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        this.pullDir.set(dx / d, 0, dz / d);
+        this.pullDistance = d;
+        return true;
+    }
+
+    /** 物件真正被吸进去：只有当前目标的吸附才会触发 snap。 */
+    absorb(mass: number): boolean {
+        const owned = this.feel.absorb(mass);
+        if (owned) this.visuals.burst(mass);
+        return owned;
+    }
+
+    setCombo(combo: number): void {
+        this.combo = combo;
+        this.visuals.setCombo(combo);
+    }
+
+    reset(): void {
+        this.feel.reset();
+        this.pullDir.set(0, 0, 0);
+        this.pullDistance = 0;
+        this.combo = 0;
+        this.visuals.setCombo(0);
+    }
 
     update(dt: number): void {
         // 软跟随：先算期望速度，再限加速度，最后限最大速度。这样拖动跟手但不会瞬移。
@@ -126,16 +121,14 @@ export class MagnetCore {
         this.pos.z += this.vel.z * dt;
         this.node.setPosition(this.pos.x, CORE_Y + Math.sin(performance.now() / 420) * 0.035, this.pos.z);
 
-        this.spin += dt;
-        this.shell.setRotationFromEuler(0, this.spin * 42, 0);
-        this.ringA.setRotationFromEuler(0, this.spin * 60, 0);
-        this.ringB.setRotationFromEuler(24 + Math.sin(this.spin * 1.6) * 8, this.spin * 40, 0);
-
-        // 吸附环平滑到目标半径，脉冲回弹
-        const cur = this.fieldNode.scale.x;
+        // 吸附环平滑到目标半径，脉冲回弹；视觉 snap 不碰 fieldRoot，避免范围看起来变小。
+        const cur = this.visuals.fieldRoot.scale.x;
         const next = cur + (this.fieldTarget - cur) * Math.min(1, dt * 9);
         this.fieldScale += (1 - this.fieldScale) * Math.min(1, dt * 6);
         const s = next * this.fieldScale;
-        this.fieldNode.setScale(s, 1, s);
+        this.visuals.fieldRoot.setScale(s, 1, s);
+
+        this.feel.update(dt);
+        this.visuals.update(dt, this.feel, this.pullDir, this.fieldScale, this.pullDistance);
     }
 }
