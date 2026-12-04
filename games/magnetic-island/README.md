@@ -2,7 +2,7 @@
 
 游戏 ID：`magnetic-island`。本目录拥有完整 Cocos Creator 3.8.8 LTS 工程、源码、素材、存档、AppID、构建配置和产物；不是共享玩法包。
 
-当前状态：**三关原型阶段**（拆解—磁吸—重建玩法验证，题材为逐渐失控的奇幻机器岛）。设计依据见 [设计稿](../../docs/superpowers/specs/2026-12-01-magnetic-island-design.md)，原型范围见 [实施计划](../../docs/superpowers/plans/2026-12-02-magnetic-island-prototype.md)。原型期构建使用微信测试号（`touristappid`）；正式 AppID `wxfe75abd39720dee6` 在量产切换时写入构建配置。
+当前状态：**五关磁力吞噬原型**（`suck-1` 到 `suck-5`，验证“吸附升级 → 结构塌落 → 吸沉整岛”的核心爽感）。设计依据见 [设计稿](../../docs/superpowers/specs/2026-12-01-magnetic-island-design.md)，原型范围见 [实施计划](../../docs/superpowers/plans/2026-12-02-magnetic-island-prototype.md)。调试/试玩构建仍用微信测试号 `touristappid`；`build.wechatgame.release.json` 与 `build.wechatgame.engine-plugin.json` 已写正式 AppID `wxfe75abd39720dee6`，正式提审前再按账号权限核对。
 
 ## 工程与所有权
 
@@ -10,10 +10,50 @@
 - `settings/`：Creator 工程设置。
 - `tools/`：本游戏的构建、类型检查、身份检查和素材维护脚本。
 - `tests/`：纯逻辑测试及最小测试声明。
-- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、引擎模块裁剪）；`build.wechatgame.release.json`：正式包 3.5 MB，能直接跑；`build.wechatgame.engine-plugin.json`：引擎插件包 2.2 MB，需后台插件授权。`build/` 为产物（不入库）。
-- **包体三档**：debug 6.1 MB（开发用，不看体积）→ release 3.5 MB（无插件权限时的提审包）→ 引擎插件 2.2 MB（有权限时的最优解）。资源 Bundle 分包 `tools/subpackage-wechat.cjs` 已写但不启用：Cocos 手工改 bundle 路径后 `loadBundle` 在微信里不认，正路是引擎插件。
+- `build.wechatgame.json`：微信调试构建配置（测试号，debug 开）；`build.wechatgame.playtest.json`：试玩包配置（非 debug、测试号、`separateEngine:false`）；`build.wechatgame.release.json`：正式包配置（正式 AppID、非 debug）；`build.wechatgame.engine-plugin.json`：引擎插件包配置（正式 AppID、`separateEngine:true`）。`build/` 为产物（不入库）。
+- **包体四档（2026-12-04 本机构建）**：debug `6,803,033 bytes = 6.488 MiB`（开发用，仅模拟器）→ 试玩包 `4,019,156 bytes = 3.832966 MiB`（低于 4 MiB，真机预览起步）→ release `3,493,084 bytes = 3.331 MiB`（无插件权限时的提审包）→ 引擎插件 `2,178,080 bytes = 2.077 MiB`（需后台插件授权）。重新构建后以实际测量为准。
+- 资源 Bundle 分包 `tools/subpackage-wechat.cjs` 已写但不启用：Cocos 手工改 bundle 路径后 `loadBundle` 在微信里不认，正路是引擎插件。
 - `settings/v2/packages/engine.json`：引擎模块白名单，只保留渲染/UI/Tween 相关模块；新增依赖物理、动画、粒子等功能时必须同步开启，否则构建产物缺模块。
 - 原型不引入 Cocos 物理模块；所有运动由 Tween 或自写轻量位移实现；结构判定为离散规则。
+
+## 当前状态（2026-12-04）
+
+当前可玩五关，入口是首页的关卡点；通关拿星后解锁下一关，进度与音效/震动开关走 `sys.localStorage`。
+
+| 关卡 | 标题 | 时限 | 核心机制 |
+| --- | --- | ---: | --- |
+| `suck-1` | 散落的岛 | 60s | 脚下固定螺丝起手；一摞箱子抽底整摞倒；吸到 80% 沉岛 |
+| `suck-2` | 拆哪条腿 | 90s | 塔腿决定倒向；东侧石板、西侧小塔可被砸开，露出矿 |
+| `suck-3` | 石头挡路 | 100s | 三根不可吸岩柱挡路；石柱撑板，拆柱砸板露矿 |
+| `suck-4` | 选柱子 | 120s | 四根墩子撑平台，拆两根；留哪根决定平台倒向与砸击目标 |
+| `suck-5` | 落岛 | 100s | 拆上层浮岛支柱，整岛砸下；砸正/砸裂/砸偏决定石板与矿的开放方式 |
+
+磁力等级只改变可吸质量（1/3/9/25/70/∞），吸附半径固定 1.35；高度门槛 `liftHeight(level)=0.58+(level-1)×0.34`。这些是玩法规则，视觉改动不得顺手改。
+
+### 磁核视觉
+
+- 方案：**C · 流体核 + 极光外环**。深青面片核、白星高光、奶油赤道缝、两层透明极光壳、双极光带、地面青色断弧魔法阵。
+- 实现：`magnet-geometry.ts` 程序化网格，`magnet-visuals.ts` 组合层，`MagnetCore.ts` 移动/事件，`magnet-feel.ts` 纯视觉手感状态机；着色器走 `diorama-lit.effect` 的 `magnetCore` / `vertexAlpha` / `additive` 分支。
+- 验收：实际第 1 关、8 yaw + 3 pitch，计划口径 **91.8/100**，美术语言补充口径 **90.3/100**；不是 `styleLab` 验收，也不是用户真机结论。报告与 18 张验收图在 [`docs/superpowers/specs/assets/magnetic-island/acceptance/magnet-core/`](../../docs/superpowers/specs/assets/magnetic-island/acceptance/magnet-core/report.md)。
+- 已知最弱角度：180°；主副极光带在该方向重叠，白环读成一条更粗的单环。其余角度 9.0–9.3/10。
+
+### 高 DPR 拖动
+
+2026-12-04 修复了“手机拖动很卡/拖不动”的真实问题。根因不是帧率，而是 `SuckScene.calibrate()` 在关卡创建时用未稳定的视口标定，触摸却返回画布物理像素；高 DPR 下屏幕位移被放大 2–3 倍，磁核一拖就撞到吸附边缘。
+
+- 390×844、DPR 3：屏幕基向量 `exs.x` 从 31.03 变为重标定后的 82.64；10px 横移的 `target.x` 从 0.50 降到 0.09。
+- 修复：`onTouchStart` 记录起点前重新 `calibrate()`，每次触摸都重标定；不动吸附判定、质量、半径、结算和关卡规则。
+- 性能对照：当前 374 draw calls / 189,648 tris，旧磁核基线 380 / 201,964；Chrome headless GPU 下 60fps。真机帧率仍未完成设备验收。
+
+### 验证口径
+
+```bash
+npm test --workspace=magnetic-island       # 97/97 pass
+npm run check --workspace=magnetic-island  # passed
+npm run typecheck --workspace=magnetic-island
+# 仍有 3 个既有错误：GameBootstrap.ts 缺 cloudA/cloudB/farIsland；
+# SuckItemView.ts 两处 private 字段类型转换。不要把规则测试通过写成类型检查通过。
+```
 
 ## 稳定入口
 
@@ -24,6 +64,7 @@ npm run test --workspace=magnetic-island
 npm run typecheck --workspace=magnetic-island
 npm run check --workspace=magnetic-island
 npm run build:magnetic
+npm run build:magnetic:playtest
 npm run dev:cocos:magnetic
 ```
 
@@ -44,6 +85,8 @@ npm run dev:cocos:magnetic
 `npm run build:magnetic:playtest` 生成 `build/wechatgame-playtest/`，操作说明、关卡思路与观察重点见 [试玩指南](playtest-guide.md)。
 
 ## 验收记录
+
+> 以下章节是**按日期保存的历史记录**，包体、测试数和截图以当次构建为准；当前口径以上面的“当前状态（2026-12-04）”为准，不要把历史小节里的旧数字当成现状。
 
 ### 2026-12-02 原型 Task 7–9（运行时、交互闭环、试玩包）
 
@@ -184,7 +227,7 @@ npm run dev:cocos:magnetic
 - **等级只决定"能吸多大"**：massCap 1/3/9/25/70/∞，吸附半径固定 1.35。刻意不做"升级扩半径"，否则磁核停在中心就能自动推关，玩家不拖也在涨。
 - **三次固定大场面**：磁力升级脉冲 → 塔失去支撑整座塌下（塔段旋转 76° 砸地、四散）→ 吸到 80% 整岛倾斜缩小沉入云海。
 - **重件必须真的能吸走**：`SuckItemView` 单帧位移被限制为剩余距离的一半，否则高速重件会穿过磁核飞走（实测塔腿飞到 y=15）。
-- 关卡：`suck1` 岛 A 散落（60 秒）、`suck2` 岛 B 塔（90 秒）、`suck3` 岛 C 岩障（100 秒，三根吸不动的岩柱挡住中间的金属）。第 4 关「选柱子」：四根墩子撑着一块平台，平台底下压着 8 件矿口；拆三根就倒，留哪根决定倒向——倒向远离矿口则矿口直接开放，倒向矿口则要先把平台吸走。关底有个 60 质量的黄铜底座，5 级能吸；这里踩过一个坑：底座原本 108 质量，需要 6 级（300）才吸得动，但吸光其余只有 210，最高只能到 5 级——死锁。现在降到 60，并加了"每关吸光其余后的等级必须够吸最重件"的断言。第 5 关（自转）尚未实现。
+- 关卡：`suck1` 岛 A 散落（60 秒）、`suck2` 岛 B 塔（90 秒）、`suck3` 岛 C 岩障（100 秒，三根吸不动的岩柱挡住中间的金属）。第 4 关「选柱子」：四根墩子撑着一块平台，平台底下压着 8 件矿口；拆三根就倒，留哪根决定倒向——倒向远离矿口则矿口直接开放，倒向矿口则要先把平台吸走。关底有个 60 质量的黄铜底座，5 级能吸；这里踩过一个坑：底座原本 108 质量，需要 6 级（300）才吸得动，但吸光其余只有 210，最高只能到 5 级——死锁。现在降到 60，并加了"每关吸光其余后的等级必须够吸最重件"的断言。第 5 关（自转）当时尚未实现，后续已补为「落岛」，见 2026-12-04 节。
 
 **“这件怎么吸不掉”的三类原因（都有明确反馈，不能再静默）**：
 1. 被压着——`supportBy` 里还有活件（塔身压着腿、矿口压着平台）。贴近会抖一下并提示“被上面压着，先吸掉撑着它的”。
@@ -197,3 +240,52 @@ npm run dev:cocos:magnetic
 - **塌落**：0.35 秒慢镜（时间 ×0.35）+ 相机震屏；倒向由“还立着的墩子”或“最后倒下的承重件”决定。
 - **首页**（`HomeScene`）：一屏只有四层——标题、一个主按钮、一行进度点、一行小开关。刻意不做关卡卡片列表，避免把精简掉的杂乱加回来。3D 岛当背景缓慢自转，岛面摆 10 件静态零件让“吸金属”一眼可读；岛下加云海托住浮空感。
 - **存档**：`runtime/settings.ts` 走 `sys.localStorage`，记音效/震动开关与已解锁关卡数，通关拿星后解锁下一关。
+
+> 上面这段记录写于 2026-12-03，当时第 5 关尚未实现；现在 `suck5`（落岛）已经补上，当前是五关。下文 2026-12-04 节记录第 5 关和磁核视觉的最终状态。
+
+## 2026-12-04 五关、磁核 C 方案与拖动修复
+
+这一轮把“三关磁力吞噬”补成了五关，并把磁核从旧的“发光青球 + 两圈粗黄铜环 + 地面细圆圈”换成了 C 方案。磁核视觉改造本身没有改吸附判定、质量、半径、结算或关卡规则；第 5 关是单独补的玩法数据。
+
+### 第 5 关「落岛」
+
+- `suck5`：三根上层浮岛支柱、浮岛钟楼、地面石板和压着的矿，岛西侧另有一座塔。
+- 拆两根支柱，浮岛失去支撑后整块砸下；石板三档——砸正碎、砸裂露一半、砸偏要自己吸走。
+- 浮岛往西南倒时会连锁砸断西塔塔腿，触发第二级塌落；这是第一组“塌落 → 再塌落”的连锁。
+- 这关也有质量死锁回归测试：吸光其余件后的磁力等级必须够吸走最重件；此前底座 108 质量导致最高只能到 5 级，已修。
+
+当前 `SUCK_LEVELS` 顺序为 `suck1`（散落）、`suck2`（拆腿）、`suck3`（岩障）、`suck4`（选柱）、`suck5`（落岛）。
+
+### 磁核 C 方案
+
+- 参考图：`docs/superpowers/specs/assets/magnetic-island/magnet-core-c-mockup.png`；设计稿：`docs/superpowers/specs/2026-12-04-magnetic-core-visual-design.md`。
+- 关键参数：核体 `#2A948C`、`buildFacetedSphere(0.32, 12)`、`CORE_Y=0.52`；白星半径 .12；赤道缝 .34/.007；壳层 .36/.42、`#9BF0E4` alpha .14；极光 A .44/.160/48 段/62°，B .60/.120/36 段/-18°；地面 `RING_Y=0.30`、`#7BF7E8`；aura `buildCoreAura(0.82,40)`、z=-0.34。
+- 验收：实际第 1 关，8 yaw（0–315）+ 3 pitch（22/26/30），1080×1920；计划口径 91.8/100，九维美术语言审计 90.3/100。
+- 最弱角度 180°：主副极光带在该方向重叠，白环读成更粗的单环。
+- 残余差异：极光比 C 参考更宽更实、核体高光更柔、地面阵在道具密集处局部被挡；这些是为了小屏可读性做的取舍。报告第 8 节明确写了“若要求逐像素一致，需要另一条离线烘焙/Blender + 贴图/后处理管线”。
+
+验收图与报告：`docs/superpowers/specs/assets/magnetic-island/acceptance/magnet-core/`。
+
+### 高 DPR 拖动修复
+
+- 现象：手指小幅移动，磁核直接冲到吸附半径边缘；看起来像卡顿或拖不动。
+- 根因：`SuckScene.calibrate()` 在关卡创建时按未稳定的 CSS 视口标定，`EventTouch.getLocation()` 返回画布物理像素；DPR 3 下尺度差约 2.6 倍。
+- 实测：390×844、DPR 3，`exs.x` 31.03 → 82.64；10px 横移的 `target.x` 0.50 → 0.09；40px 2.43 → 0.82；120px 3.10（边缘）→ 2.76。
+- 修复：`onTouchStart` 先 `this.calibrate()`，再记录 `startScreen` / `startCore`；每次触摸都重标定。回归测试在 `tests/magnet-integration.test.cjs`。
+
+### 当前构建与检查
+
+```bash
+npm test --workspace=magnetic-island       # 97/97 pass
+npm run check --workspace=magnetic-island  # passed
+npm run build:magnetic:playtest            # 4,019,156 bytes = 3.832966 MiB
+```
+
+- debug：6,803,033 bytes = 6.488 MiB
+- 试玩：4,019,156 bytes = 3.832966 MiB
+- release：3,493,084 bytes = 3.331 MiB
+- 引擎插件：2,178,080 bytes = 2.077 MiB
+
+`npm run typecheck --workspace=magnetic-island` 仍有 3 个既有错误：`GameBootstrap.ts` 的 `DioramaAssetKit` 缺 `cloudA/cloudB/farIsland`；`SuckItemView.ts` 两处私有字段类型转换。它们不在本轮新增/修改文件的错误列表里，但当前不能宣称“类型检查 0 错误”。
+
+真机仍未完成设备验收：当前 60fps / 374 draw calls / 189,648 tris 是 Chrome headless、390×844、DPR 3 的实际关卡数据；微信真机的帧率、触感和切后台恢复需要继续按设备确认。

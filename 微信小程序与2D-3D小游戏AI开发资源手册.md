@@ -1,6 +1,6 @@
 # 微信小程序与 2D／3D 小游戏 AI 开发资源手册
 
-适用于 macOS 本地开发，也可以交给团队成员和其他编码 Agent。核对日期为 2026-11-20。命令按所选路线执行，工作目录默认是相应项目根目录。
+适用于 macOS 本地开发，也可以交给团队成员和其他编码 Agent。仓库基线核对日期为 **2026-12-04**；外部链接与客户端配置的首次核对日期为 2026-11-20，使用前以官方页面为准。命令按所选路线执行，工作目录默认是相应项目根目录。
 
 ## 1. 先选项目路线
 
@@ -235,7 +235,24 @@ npm run build
 4. 首次给 Agent 的任务是读取当前场景和节点树、截图，再修改一个测试节点的位置。检查编辑器实际值和文件改动。
 5. Creator「项目 → 构建发布」选择「微信小游戏」，用微信开发者工具打开构建产物。3D 项目先测摄像机、纹理、音频和切后台恢复，再逐步增加场景和素材。 [Creator 下载入口](https://www.cocos.com/creator) · [harady 扩展安装](https://github.com/harady/cocos-creator-mcp#quick-start) · [DaxianLee 扩展](https://github.com/DaxianLee/cocos-mcp-server) · [微信构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html) · [微信端性能](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/ios/optimize.html)
 
-本仓库的《早点凑一单》首次安装与 GUI 运行见[从零运行指南](docs/getting-started.md)，产物目录为 `games/breakfast-stall/build/wechatgame-breakfast-release/`。可选 AI/MCP 与本机路径见[环境使用说明](环境使用说明.md)，命令行构建见[早餐开发说明](games/breakfast-stall/README.md)。
+本仓库当前有两个 Cocos 3.8.8 LTS 工程：《早点凑一单》首次安装与 GUI 运行见[从零运行指南](docs/getting-started.md)，产物目录为 `games/breakfast-stall/build/wechatgame-breakfast-release/`；《磁力浮岛》的五关玩法、磁核视觉与试玩见[磁力浮岛开发说明](games/magnetic-island/README.md)。可选 AI/MCP 与本机路径见[环境使用说明](环境使用说明.md)，命令行构建见目标游戏 README。
+
+### 5.2.1 本仓库的 Cocos 实战基线（2026-12-04）
+
+| 项 | 当前事实 |
+| --- | --- |
+| 引擎与语言 | Cocos Creator 3.8.8 LTS，TypeScript；两个工程各自持有 UUID、AppID、场景和构建配置 |
+| 仓库声明 | Node `>=24 <25`；纯规则测试不需要 Creator，完整类型检查需要 Creator 生成 `temp/declarations/cc.d.ts` |
+| 早餐 | 44 条规则测试；release 包 `3,690,164 bytes = 3.519 MiB`；debug 包 `9.684 MiB` 仅开发用 |
+| 磁力浮岛 | 五关磁力吞噬；97 条规则测试；试玩包 `4,019,156 bytes = 3.832966 MiB`，release `3.331 MiB`，引擎插件包 `2.077 MiB`，debug `6.488 MiB` |
+| 3D 预算 | 390×844、DPR 3 的 Chrome headless 实测 60fps、374 draw calls、189,648 tris；旧磁核基线 380 / 201,964；真机尚未完成最终验收 |
+| 视觉管线 | 当前磁核为程序化低模网格 + `diorama-lit` 着色器 + 运行时组合，不依赖外部 GLB/Blender 资产 |
+| 触控基线 | 高 DPR 触摸必须用 `EventTouch` 的画布物理像素；`SuckScene.onTouchStart` 在记录起点前重新 `calibrate()`，否则拖动会被放大 2–3 倍 |
+
+**关于“先生成建模再导入”**：这条路可行，但不是当前工程的默认管线。Cocos 3.8.8 可以导入 GLB/glTF 等资源，真正落地前要核对四件事：微信 WebGL 路径下材质是否正常、低端机 draw call/面数、贴图与网格对 4 MiB 包体的挤占、以及导入资源的 `.meta`/UUID 是否稳定。当前磁核选择程序化网格，是因为它能把面数、材质和包体控制在可复现的范围内；如果改用 Blender/生成模型，建议只替换单件高价值道具，保留现有程序化岛体与着色器语言，不要整场景换管线。
+
+这套基线不是“所有 3D 项目通用答案”，而是本仓库已经验证过的起点；换游戏仍要重新做真机帧率、触控和包体验收。
+
 
 ### 5.3 LayaAir，2D／3D 与官方 AI 工具
 
@@ -309,4 +326,4 @@ codex plugin add unity@unity-agent-plugin
 - **2D 小游戏**：微信真机检查触控坐标、屏幕尺寸适配、声音、暂停和恢复。
 - **3D 小游戏**：先在 iOS、Android 真机各跑最小场景，记录首屏启动、帧率、内存和包体，再决定素材和场景预算。
 
-本机已核对微信开发者工具、官方 Skill 0.3.11、支持的 CLI 工具和配置格式所依赖的公开文档。手册内各客户端的示例用于配置和验收，涉及外部账户、安装、MCP 握手、微信真机或发布的操作留给实际项目执行。
+本机已核对微信开发者工具、官方 Skill 0.3.11、支持的 CLI 工具和配置格式所依赖的公开文档；外部链接的最近核对日期为 2026-11-20，仓库内的构建、测试和包体数字更新于 2026-12-04。手册内各客户端的示例用于配置和验收，涉及外部账户、安装、MCP 握手、微信真机或发布的操作留给实际项目执行。

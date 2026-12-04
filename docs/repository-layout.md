@@ -31,6 +31,9 @@
 | `node tools/check-documentation.cjs` | 根 `tools/check-documentation.cjs` | 验证日常文档与归档的本地链接、从零教程入口；不检查游戏运行或外部 URL。 |
 | `npm run build:breakfast` | 早餐 `tools/build-wechatgame.cjs` | 本地发布构建，需 Creator 与早餐启动页扩展，不上传发布。 |
 | `npm run dev:cocos:breakfast` | 早餐 `tools/open-creator.cjs` | 打开早餐 Creator，脚本按自身位置定位工程；一次只受控一个 Creator。 |
+| `npm run build:magnetic` | 磁力浮岛 `tools/build-wechatgame.cjs` | 默认调试构建，测试号，产物 `build/wechatgame`；需 Creator 3.8.8。 |
+| `npm run build:magnetic:playtest` | 磁力浮岛 `tools/build-wechatgame.cjs` + `build.wechatgame.playtest.json` | 非 debug 试玩包，产物 `build/wechatgame-playtest`；真机预览优先用这档。 |
+| `npm run dev:cocos:magnetic` | 磁力浮岛 `tools/open-creator.cjs` | 打开磁力浮岛 Creator；与早餐工程不能同时受控。 |
 
 `npm install` / `npm ci` 按根清单恢复依赖，采用 npm 默认物理提升，不强制嵌套。`.tooling` 与 Cocos 扩展的独立锁文件保留。版本化的构建、检查和素材维护脚本是稳定开发入口，不是一次性临时脚本。
 
@@ -45,7 +48,7 @@
 - 独立微信构建 JSON、AppID、存档键和 `build/` 产物；
 - 游戏自己的 `README.md`，写明前置条件、扩展所有权、命令和验收路径。
 
-早餐的最小测试声明只覆盖纯测试所需几何数据类型；完整 `typecheck` 仍用 Creator 生成的真实声明，不能用测试桩替代引擎类型检查。
+两个游戏的纯规则测试都只覆盖提交源码和最小测试声明；完整 `typecheck` 仍用 Creator 生成的真实声明，不能用测试桩替代引擎类型检查。磁力浮岛当前有 3 个既有类型错误，详见游戏 README。
 
 ## 新增游戏
 
