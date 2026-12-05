@@ -1,0 +1,35 @@
+{
+  "__type__": "cc.Material",
+  "_name": "ink-enemy",
+  "_objFlags": 0,
+  "_native": "",
+  "_effectAsset": {
+    "__uuid__": "f5fd62c1-b41a-4383-95cc-b9a3c3b06a22",
+    "__expectedType__": "cc.EffectAsset"
+  },
+  "_techIdx": 0,
+  "_defines": [
+    {
+      "USE_TEXTURE": true
+    }
+  ],
+  "_states": [
+    {
+      "rasterizerState": {},
+      "depthStencilState": {},
+      "blendState": {
+        "targets": [
+          {}
+        ]
+      }
+    }
+  ],
+  "_props": [
+    {
+      "paperScale": 2.0,
+      "goldSide": 0.0,
+      "goldWidth": 0.0,
+      "dissolve": 0.0
+    }
+  ]
+}

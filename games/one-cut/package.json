@@ -1,0 +1,12 @@
+{
+  "name": "one-cut",
+  "uuid": "62fdf760-a8a5-45f5-bf58-d536af9912f4",
+  "scripts": {
+    "test": "node tools/test-rules.cjs",
+    "check": "node tools/check-project.cjs",
+    "build:wechatgame": "node tools/build-wechatgame.cjs"
+  },
+  "creator": {
+    "version": "3.8.8"
+  }
+}

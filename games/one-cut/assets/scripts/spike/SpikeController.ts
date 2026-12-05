@@ -1,10 +1,11 @@
 import {
   _decorator, Component, Node, Sprite, SpriteFrame, Material, Texture2D,
   resources, UITransform, Color, Label, Vec3, Rect, Size, view, ResolutionPolicy, director,
-  Camera, RenderTexture, gfx, Layers, Canvas,
+  Camera, RenderTexture, gfx, Layers, Canvas, Graphics, UIOpacity,
 } from 'cc';
 import { SpikeLinePreview, LinePoint } from './SpikeLinePreview';
 import { SpikeTouchInput } from './SpikeTouchInput';
+import { KillImpact } from '../core/KillImpact';
 const { ccclass } = _decorator;
 
 type TexMap = Record<string, Texture2D>;
@@ -79,6 +80,20 @@ export class SpikeController extends Component {
   private hudRoot!: Node;
   private particles: Node[] = [];
   private shards: Node[] = [];
+  private flash!: Node;
+  private arcCore!: Node; private arcBody!: Node; private arcDry!: Node;
+  private arcGhosts: Node[] = [];
+  private shockRing!: Node; private shockOpacity!: UIOpacity;
+  private coreFragL!: Node; private coreFragR!: Node;
+  private impact = new KillImpact();
+  private impactStarted = false;
+  private impactPerfect = false;
+  private impactT = 0;
+  private hitstopRemaining = 0;
+  private slowRemaining = 0;
+  private lastSlashAngle = -70;
+  private ktDebug = false;
+  private ktLogged = false;
   private inkBar!: Node; private comboLabel!: Label;
   private title!: Node;
   private statsLabel?: Label;
@@ -105,6 +120,19 @@ export class SpikeController extends Component {
     // when mode=auto or a fixed t= screenshot query is used.
     this.mode = q.mode === 'auto' || Object.prototype.hasOwnProperty.call(q, 't') ? 'auto' : 'play';
     this.time = this.mode === 'auto' ? this.startT : 0.4;
+    // Visual-gate scrub: kt=<ms> renders one exact kill-impact frame without
+    // changing the production play path. It is used only for the six-frame sheet.
+    const kt = parseFloat(q.kt || '');
+    if (Number.isFinite(kt)) {
+      this.mode = 'auto';
+      this.time = 3.6;
+      this.dashing = true;
+      this.impactStarted = true;
+      this.impactPerfect = q.perfect !== '0';
+      this.impactT = Math.max(0, kt);
+      this.lastSlashAngle = -70;
+      this.ktDebug = true;
+    }
     this.hide = q.hide || '';
     this.statsOn = q.stats === '1';
     this.build().catch((e) => console.error('SPIKE build failed', e));
@@ -119,7 +147,7 @@ export class SpikeController extends Component {
       'hero/rig_v2/blade','hero/rig_v2/foot_l','hero/rig_v2/foot_r',
       'enemy/enemy_body','enemy/enemy_core','enemy/enemy_half_l','enemy/enemy_half_r',
       'background/bg_far','background/bg_mid','background/bg_near',
-      'vfx/gold_stroke','vfx/gold_arc','vfx/gold_particle','vfx/ink_splat','vfx/paper_shard','vfx/paper_crack',
+      'vfx/gold_stroke','vfx/white_stroke','vfx/gold_arc','vfx/gold_particle','vfx/ink_splat','vfx/paper_shard','vfx/paper_crack',
       'ui/paper_card','ui/seal_red','ui/seal_plain','ui/ink_bar','ui/title','ui/seal_text','ui/hint','paper_tex',
     ];
     const mats = ['ink-hero','ink-enemy','ink-bg','ink-core-cinnabar','gold-additive','paper-crack'];
@@ -190,6 +218,16 @@ export class SpikeController extends Component {
       this.linePreview.fadeOut(0.2);
       this.dashing = true;
       this.time = 3.2;
+      const pts = result.points;
+      if (pts.length >= 2) {
+        const a = pts[0], b = pts[pts.length - 1];
+        this.lastSlashAngle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      }
+      this.impactStarted = false;
+      this.impactT = 0;
+      this.impactPerfect = false;
+      this.hitstopRemaining = 0;
+      this.slowRemaining = 0;
       console.log('SPIKE dash', Math.round(result.length), 'px', result.points.length, 'points');
     } else {
       this.linePreview.collapse();
@@ -324,7 +362,8 @@ export class SpikeController extends Component {
   }
 
   private setCaptureHidden(hidden: boolean) {
-    const targets = [this.hudRoot, this.line, this.arc, this.stamp, this.crack, this.burst,
+    const targets = [this.hudRoot, this.line, this.arc, this.arcCore, this.arcDry, this.flash,
+      this.stamp, this.crack, this.burst, this.shockRing, this.coreFragL, this.coreFragR, ...this.arcGhosts,
       ...this.ghostNodes, ...this.particles, ...this.shards];
     for (const n of targets) if (n && n.isValid) n.active = !hidden && (n !== this.crack);
     this.linePreview?.setCaptureHidden(hidden);
@@ -398,23 +437,53 @@ export class SpikeController extends Component {
 
     this.line = this.spriteNode('DrawLine', this.world, 'vfx/gold_stroke', 500, 44, 0.5, 0.5, 'gold-additive');
     this.line.active = false;
-    this.arc = this.spriteNode('SlashLine', this.world, 'vfx/gold_stroke', 620, 56, 0.5, 0.5, 'gold-additive');
-    this.arc.active = false;
-    this.burst = this.spriteNode('InkBurst', this.world, 'vfx/ink_splat', 320, 320, 0.5, 0.5, 'ink-enemy');
+    this.arc = this.spriteNode('SlashLine', this.world, 'vfx/white_stroke', 620, 56, 0.5, 0.5);
+    this.arcBody = this.arc;
+    this.arc.getComponent(Sprite)!.color = new Color(216, 162, 74, 255);
+    this.arcCore = this.spriteNode('SlashCore', this.world, 'vfx/white_stroke', 620, 10, 0.5, 0.5);
+    this.arcCore.getComponent(Sprite)!.color = new Color(255, 250, 226, 255);
+    this.arcDry = this.spriteNode('SlashDry', this.world, 'vfx/white_stroke', 620, 24, 0.5, 0.5);
+    this.arcDry.getComponent(Sprite)!.color = new Color(166, 112, 42, 255);
+    this.arc.active = false; this.arcCore.active = false; this.arcDry.active = false;
+    for (let i = 0; i < 3; i++) {
+      const g = this.spriteNode(`SlashGhost${i}`, this.world, 'vfx/white_stroke', 620, 34, 0.5, 0.5);
+      g.getComponent(Sprite)!.color = new Color(210, 156, 66, 255);
+      g.active = false; this.arcGhosts.push(g);
+    }
+    this.burst = this.spriteNode('InkBurst', this.world, 'vfx/ink_splat', 360, 360, 0.5, 0.5);
     this.burst.active = false;
     for (let i = 0; i < 14; i++) {
-      const p = this.spriteNode(`InkDrop${i}`, this.world, 'vfx/ink_splat', 28 + (i % 4) * 10, 28 + (i % 4) * 10, 0.5, 0.5, 'ink-enemy');
+      const p = this.spriteNode(`InkDrop${i}`, this.world, 'vfx/ink_splat', 28 + (i % 4) * 10, 28 + (i % 4) * 10, 0.5, 0.5);
       p.active = false; this.particles.push(p);
     }
+    for (let i = 0; i < 8; i++) {
+      const n = this.spriteNode(`PaperShard${i}`, this.world, 'vfx/paper_shard', 34 + (i % 3) * 10, 28 + (i % 3) * 8, 0.5, 0.5);
+      n.active = false; this.shards.push(n);
+    }
+    this.coreFragL = this.spriteNode('CoreFragL', this.world, 'enemy/enemy_core', 74, 74, 0.5, 0.5);
+    this.coreFragR = this.spriteNode('CoreFragR', this.world, 'enemy/enemy_core', 74, 74, 0.5, 0.5);
+    this.coreFragL.active = false; this.coreFragR.active = false;
+    this.shockRing = this.spriteNode('ShockRing', this.world, 'vfx/gold_arc', 420, 420, 0.5, 0.5);
+    this.shockRing.getComponent(Sprite)!.color = new Color(255, 246, 218, 255);
+    this.shockOpacity = this.shockRing.addComponent(UIOpacity);
+    this.shockRing.active = false;
     this.crack = this.spriteNode('PaperCrack', this.root, 'vfx/paper_crack', 750, 1334, 0.5, 0.5, 'paper-crack');
     this.crack.active = false;
+    const flashNode = new Node('KillFlash');
+    this.root.addChild(flashNode);
+    const flashG = flashNode.addComponent(Graphics);
+    flashG.fillColor = new Color(255, 255, 255, 255);
+    flashG.rect(-375, -667, 750, 1334);
+    flashG.fill();
+    flashNode.active = false;
+    this.flash = flashNode;
 
     // Input preview sits above the world/ink and below the HUD. It owns the
     // ghost finger, start/end rings, three-layer line and release label.
     this.linePreview = new SpikeLinePreview(this.root);
     // Enemy core in idle world space. The preview uses this only for the
     // 40px "near core" ring; it never snaps the player's line.
-    this.linePreview.setCore({ x: 183, y: -324 });
+    this.linePreview.setCore({ x: 183, y: -268 });
 
     const hud = new Node('Hud'); hud.parent = this.root;
     this.hudRoot = hud;
@@ -451,20 +520,46 @@ export class SpikeController extends Component {
 
   update(dt: number) {
     if (!this.ready) return;
+    const dtMs = dt * 1000;
+    if (this.hitstopRemaining > 0) this.hitstopRemaining = Math.max(0, this.hitstopRemaining - dtMs);
+    if (this.slowRemaining > 0) this.slowRemaining = Math.max(0, this.slowRemaining - dtMs);
+    if (this.impactStarted && !this.freeze) this.impactT += dtMs;
+    const gameScale = this.hitstopRemaining > 0 ? 0.03 : (this.slowRemaining > 0 ? 0.35 : 1);
     if (!this.freeze) {
       if (this.mode === 'auto') {
-        this.time += dt;
+        this.time += dt * gameScale;
+        if (!this.impactStarted && this.time >= 3.55) {
+          this.impactStarted = true;
+          this.impactPerfect = true;
+          this.impactT = 0;
+          const autoPhase = this.impact.phaseAt(0, true);
+          this.hitstopRemaining = autoPhase.hitstopMs;
+          this.slowRemaining = 180;
+        }
       } else if (this.dashing) {
-        this.time += dt;
+        this.time += dt * gameScale;
+        if (!this.impactStarted && this.time >= 3.55) {
+          this.impactStarted = true;
+          this.impactPerfect = true;
+          this.impactT = 0;
+          const phase = this.impact.phaseAt(0, this.impactPerfect);
+          this.hitstopRemaining = phase.hitstopMs;
+          this.slowRemaining = this.impactPerfect ? 180 : 0;
+          console.log('SPIKE kill impact', phase.hitstopMs, 'ms', phase.shardCount, 'shards');
+        }
         if (this.time >= 6.35) {
           this.time = 0.4;
           this.dashing = false;
+          this.impactStarted = false;
+          this.impactT = 0;
+          this.hitstopRemaining = 0;
+          this.slowRemaining = 0;
           if (!this.hasDashed) this.linePreview?.resetHint();
         }
       } else {
         // Idle loop stays below the old auto-draw window (1.6s). This keeps
         // breathing alive without ever faking a player line.
-        this.time += dt;
+        this.time += dt * gameScale;
         if (this.time >= 1.55) this.time = 0.4;
       }
     }
@@ -489,9 +584,21 @@ export class SpikeController extends Component {
     const T = 10.0;
     const p = ((t % T) + T) % T;
     const heroBaseX = -176, heroBaseY = -560;
-    const enemyX = 190, enemyY = -506;
+    const enemyX = 190, enemyY = -450;
     const coreX = enemyX - 7, coreY = enemyY + 182;
     const ease = (k: number) => k * k * (3 - 2 * k);
+    const phase = this.impact.phaseAt(this.impactStarted ? this.impactT : 9999, this.impactPerfect);
+    const slashAngle = this.impactStarted
+      ? this.lastSlashAngle
+      : Math.atan2(coreY + 500, coreX + 118) * 180 / Math.PI;
+    const slashNormal = (slashAngle + 90) * Math.PI / 180;
+    if (this.ktDebug && !this.ktLogged) {
+      this.ktLogged = true;
+      console.log('SPIKE KT', p, this.time, this.freeze, this.impactStarted, this.impactT,
+        'hero', this.heroRoot.active, this.heroRoot.position.toString(),
+        'enemy', this.enemyRoot.active, this.enemyRoot.position.toString(),
+        'world', this.world.active, this.world.scale.toString());
+    }
 
     // background parallax
     const sway = Math.sin((p / T) * Math.PI * 2);
@@ -595,14 +702,14 @@ export class SpikeController extends Component {
     }
 
     // enemy
-    const bodyOn = p < 3.68 || p >= 7.2;
+    const bodyOn = (!this.impactStarted && p < 3.68) || p >= 7.2;
     let spawn = 1;
     if (p >= 7.2 && p < 7.8) spawn = Math.min(1, (p - 7.2) / 0.6);
     if (p < 0.35) spawn = Math.min(1, p / 0.35);
-    const coreOn = p < 3.95 || p >= 7.2;
+    const coreOn = (!this.impactStarted && p < 3.95) || p >= 7.2;
     this.enemyRoot.setScale(new Vec3(0.92, 0.92, 1));
     this.enemyRoot.setPosition(new Vec3(enemyX, enemyY, 0));
-    this.enemyRoot.active = bodyOn || coreOn;
+    this.enemyRoot.active = bodyOn || coreOn || (this.impactStarted && p < 5.55);
     this.enemyBody.active = bodyOn;
     if (bodyOn) {
       this.enemyBody.setScale(new Vec3(spawn, spawn, 1));
@@ -614,17 +721,32 @@ export class SpikeController extends Component {
       this.enemyCore.active = coreOn;
     }
 
-    const splitOn = p >= 3.68 && p < 5.55;
+    const splitOn = this.impactStarted && p < 5.55;
     this.enemyHalfL.active = splitOn; this.enemyHalfR.active = splitOn;
     if (splitOn) {
-      const k = Math.min(1, (p - 3.68) / 0.55);
+      const k = phase.split;
       const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
-      this.enemyHalfL.setPosition(new Vec3(enemyX - (54 + 96 * k), enemyY - 8 * k, 0));
-      this.enemyHalfR.setPosition(new Vec3(enemyX + (54 + 96 * k), enemyY - 4 * k, 0));
-      this.enemyHalfL.angle = -18 * k; this.enemyHalfR.angle = 16 * k;
+      const sep = 64 + 150 * k;
+      const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
+      this.enemyHalfL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
+      this.enemyHalfR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
+      this.enemyHalfL.angle = slashAngle + 22 * k;
+      this.enemyHalfR.angle = slashAngle - 22 * k;
       this.setAlpha(this.enemyHalfL, fade); this.setAlpha(this.enemyHalfR, fade);
       this.enemyHalfL.setScale(new Vec3(spawn * 0.92, spawn * 0.92, 1));
       this.enemyHalfR.setScale(new Vec3(spawn * 0.92, spawn * 0.92, 1));
+    }
+    const fragOn = this.impactStarted && p < 5.55;
+    this.coreFragL.active = fragOn; this.coreFragR.active = fragOn;
+    if (fragOn) {
+      const k = phase.split;
+      const sep = 64 + 150 * k;
+      const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
+      const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
+      this.coreFragL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
+      this.coreFragR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
+      this.coreFragL.setScale(new Vec3(0.55, 0.55, 1)); this.coreFragR.setScale(new Vec3(0.55, 0.55, 1));
+      this.setAlpha(this.coreFragL, fade); this.setAlpha(this.coreFragR, fade);
     }
 
     // draw line
@@ -643,78 +765,119 @@ export class SpikeController extends Component {
       this.setAlpha(this.line, 170 + 85 * k);
     }
 
-    // slash arc + burst
-    const arcOn = p >= 3.55 && p < 4.2;
+    // slash arc: dry brush / gold body / white core / three afterimages.
+    const arcOn = this.impactStarted && this.impactT < 420;
+    const arcFade = this.impactT < 280 ? 1 : Math.max(0, 1 - (this.impactT - 280) / 140);
+    const arcK = this.impact.phaseAt(this.impactT, this.impactPerfect).bladeT;
+    const arcX = (hx + 120 + coreX + 36) / 2;
+    const arcY = (hy + 300 + coreY + 18) / 2;
     this.arc.active = arcOn;
+    this.arcCore.active = arcOn;
+    this.arcDry.active = arcOn;
     if (arcOn) {
-      const k = Math.min(1, (p - 3.55) / 0.2);
-      const sx = hx + 120, sy = hy + 300;
-      const ex = coreX + 36, ey = coreY + 18;
-      this.arc.setPosition(new Vec3((sx + ex) / 2, (sy + ey) / 2, 0));
-      this.arc.angle = Math.atan2(ey - sy, ex - sx) * 180 / Math.PI;
-      const ui = this.arc.getComponent(UITransform) as UITransform;
-      ui.setContentSize(600 * (0.55 + 0.45 * k), 150);
-      this.setAlpha(this.arc, p < 4.0 ? 255 : Math.max(0, 255 * (1 - (p-4.0)/0.2)));
+      for (const [n, w, h, a] of [
+        [this.arcDry, 600, 28, 120],
+        [this.arc, 600, 58, 210],
+        [this.arcCore, 600, 10, 255],
+      ] as [Node, number, number, number][]) {
+        n.setPosition(new Vec3(arcX, arcY, 0));
+        n.angle = slashAngle;
+        (n.getComponent(UITransform) as UITransform).setContentSize(w * (0.55 + 0.45 * arcK), h);
+        this.setAlpha(n, a * arcFade);
+      }
     }
-    const burstOn = p >= 3.60 && p < 4.55;
+    for (let i = 0; i < this.arcGhosts.length; i++) {
+      const g = this.arcGhosts[i];
+      g.active = arcOn && i < 3;
+      if (g.active) {
+        const off = (i + 1) * 7;
+        g.setPosition(new Vec3(arcX - Math.sin(slashNormal) * off, arcY + Math.cos(slashNormal) * off, 0));
+        g.angle = slashAngle;
+        (g.getComponent(UITransform) as UITransform).setContentSize(600 * (0.55 + 0.45 * arcK), 34);
+        this.setAlpha(g, (86 - i * 22) * arcFade);
+      }
+    }
+    const burstOn = this.impactStarted && this.impactT < 520;
     this.burst.active = burstOn;
     if (burstOn) {
-      const k = Math.min(1, (p - 3.60) / 0.7);
+      const k = phase.shardT;
       this.burst.setPosition(new Vec3(coreX, coreY, 0));
-      const s = 0.15 + 1.25 * k;
+      const s = 0.22 + 1.65 * k;
       this.burst.setScale(new Vec3(s, s, 1));
-      this.setAlpha(this.burst, Math.max(0, 235 * (1 - k * 0.9)));
+      this.setAlpha(this.burst, this.impactT < 100 ? 255 : Math.max(0, 235 * (1 - k * 0.9)));
     }
     for (let i = 0; i < this.particles.length; i++) {
       const n = this.particles[i];
-      n.active = burstOn;
-      if (burstOn) {
-        const k = Math.min(1, (p - 3.60) / 0.8);
-        const a = (i / this.particles.length) * Math.PI * 2 + 0.3;
-        const dist = 30 + 190 * k;
+      n.active = burstOn && i < phase.inkCount;
+      if (n.active) {
+        const k = phase.shardT;
+        const a = (i / Math.max(1, phase.inkCount)) * Math.PI * 2 + 0.3;
+        const dist = 36 + (230 + (i % 4) * 30) * k;
         n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist, 0));
         const sc = 0.55 + 0.75 * (1-k);
         n.setScale(new Vec3(sc, sc, 1));
-        this.setAlpha(n, Math.max(0, 230 * (1 - k)));
+        this.setAlpha(n, this.impactT < 100 ? 255 : Math.max(0, 230 * (1 - k)));
       }
+    }
+    const ringOn = this.impactStarted && this.impactT < 300;
+    this.shockRing.active = ringOn;
+    if (ringOn) {
+      const k = Math.max(0, Math.min(1, this.impactT / 260));
+      this.shockRing.setPosition(new Vec3(coreX, coreY, 0));
+      this.shockRing.setScale(new Vec3(0.35 + 1.55 * k, 0.35 + 1.55 * k, 1));
+      this.shockRing.angle = -20 + 70 * k;
+      this.shockOpacity.opacity = Math.round(210 * (1 - k));
     }
     for (let i = 0; i < this.shards.length; i++) {
       const n = this.shards[i];
-      const on = p >= 3.66 && p < 4.7;
+      const on = this.impactStarted && this.impactT < 260 && i < phase.shardCount;
       n.active = on;
       if (on) {
-        const k = Math.min(1, (p - 3.66) / 0.9);
-        const a = (i / this.shards.length) * Math.PI * 2 + 0.15;
-        const dist = 24 + (90 + (i % 3) * 34) * k;
-        n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist - 46*k, 0));
-        n.angle = (i * 37) + k * 190;
+        const k = Math.min(1, phase.shardT);
+        const spread = (i / Math.max(1, phase.shardCount) - 0.5) * 2.2;
+        const a = slashNormal + spread;
+        const dist = 24 + (132 + (i % 4) * 40) * k;
+        n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist - 42 * k, 0));
+        n.angle = this.lastSlashAngle + i * 37 + k * 210;
+        n.setScale(new Vec3(0.85 + 0.65 * (1 - k), 0.85 + 0.65 * (1 - k), 1));
         this.setAlpha(n, Math.max(0, 255 * (1 - k)));
       }
     }
 
-    // perfect crack + stamp
-    if (p >= 3.70 && p < 5.2) this.beginCrackCapture();
-    const crackOn = p >= 3.78 && p < 5.55;
+    // perfect crack + stamp. Crack is deliberately perfect-only and never a
+    // single baked lightning: the shader builds three jagged tears from the mask.
+    if (this.impactStarted && this.impactPerfect && this.impactT >= 20) {
+      this.beginCrackCapture();
+    }
+    const crackOn = this.impactStarted && phase.crack && this.captured;
     this.crack.active = false; // baked fallback is intentionally retired
-    if (this.crackPane) this.crackPane.active = crackOn && this.captured;
-    if (crackOn && this.captured && this.crackPane) {
-      const k = Math.min(1, (p - 3.78) / 0.5);
-      const fade = p > 4.9 ? Math.max(0, 255 * (1 - (p - 4.9) / 0.55)) : 255;
+    if (this.crackPane) this.crackPane.active = !!crackOn;
+    if (crackOn && this.crackPane) {
+      const k = Math.max(0, Math.min(1, (this.impactT - 120) / 180));
+      const fade = this.impactT > 390 ? Math.max(0, 255 * (1 - (this.impactT - 390) / 60)) : 255;
       this.setAlpha(this.crackPane, fade);
       this.mat['paper-crack'].setProperty('split', k);
     }
-    const stampOn = p >= 3.9 && p < 5.15;
+    const stampOn = this.impactStarted && this.impactT >= 160 && this.impactT < 700;
     this.stamp.active = stampOn;
     if (stampOn) {
-      const k = Math.min(1, (p - 3.9) / 0.18);
-      const s = 0.55 + 0.55 * k + 0.06 * Math.sin((p-3.9)*42) * (1-k);
+      const k = Math.min(1, (this.impactT - 160) / 150);
+      const s = 0.55 + 0.55 * k + 0.06 * Math.sin((this.impactT - 160) * 0.08) * (1-k);
       this.stamp.setScale(new Vec3(s, s, 1));
       this.stamp.angle = -8;
       this.setAlpha(this.stamp.getChildByName('Seal') as Node, 235);
       this.setAlpha(this.stamp.getChildByName('SealText') as Node, 235);
     }
 
-    // camera shake on the character world only
+    // camera shake + one-frame flash + perfect punch-in on the world only.
+    const impactShake = this.impactStarted ? phase.shakePx * Math.max(0, 1 - this.impactT / 180) : 0;
+    if (this.impactStarted) {
+      shakeX += Math.sin(this.impactT * 0.16) * impactShake;
+      shakeY += Math.cos(this.impactT * 0.19) * impactShake * 0.7;
+    }
+    this.flash.active = this.impactStarted && phase.flash;
+    const zoom = this.impactStarted ? phase.zoom : 0;
+    this.world.setScale(new Vec3(1 + zoom, 1 + zoom, 1));
     this.world.setPosition(new Vec3(shakeX, shakeY, 0));
 
     // HUD

@@ -1,0 +1,33 @@
+{
+  "__type__": "cc.Material",
+  "_name": "gold-additive",
+  "_objFlags": 0,
+  "_native": "",
+  "_effectAsset": {
+    "__uuid__": "34332d84-f18f-4755-b5a8-26e23e51719c",
+    "__expectedType__": "cc.EffectAsset"
+  },
+  "_techIdx": 0,
+  "_defines": [
+    {
+      "USE_TEXTURE": true
+    }
+  ],
+  "_states": [
+    {
+      "rasterizerState": {},
+      "depthStencilState": {},
+      "blendState": {
+        "targets": [
+          {}
+        ]
+      }
+    }
+  ],
+  "_props": [
+    {
+      "intensity": 1.35,
+      "fade": 0.0
+    }
+  ]
+}

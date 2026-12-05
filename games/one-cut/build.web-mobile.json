@@ -1,0 +1,12 @@
+{
+  "platform": "web-mobile",
+  "outputName": "web-mobile",
+  "buildPath": "project://build",
+  "debug": true,
+  "packages": {
+    "web-mobile": {
+      "orientation": "portrait",
+      "embedWebDebugger": false
+    }
+  }
+}

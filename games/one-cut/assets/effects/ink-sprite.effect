@@ -1,0 +1,93 @@
+// A-direction ink-sprite: paper grain, ink body, one-sided gold rim, dissolve.
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sprite-vs:vert
+      frag: ink-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        paperTex: { value: white }
+        paperScale: { value: 2.0 }
+        inkDark: { value: [0.063, 0.063, 0.063, 1.0], editor: { type: color } }
+        inkMid: { value: [0.169, 0.149, 0.125, 1.0], editor: { type: color } }
+        paper: { value: [0.953, 0.922, 0.867, 1.0], editor: { type: color } }
+        gold: { value: [0.847, 0.635, 0.290, 1.0], editor: { type: color } }
+        goldSide: { value: 1.0, editor: { slide: true, range: [-1.0, 1.0], step: 1.0 } }
+        goldWidth: { value: 1.5, editor: { slide: true, range: [0.0, 8.0], step: 0.1 } }
+        dissolve: { value: 0.0, editor: { slide: true, range: [0.0, 1.0], step: 0.01 } }
+        edgeSoft: { value: 1.5, editor: { slide: true, range: [0.0, 4.0], step: 0.1 } }
+}%
+
+CCProgram sprite-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec4 color;
+  out vec2 uv0;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    pos = cc_matViewProj * pos;
+    uv0 = a_texCoord;
+    color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram ink-fs %{
+  precision highp float;
+  #include <builtin/internal/sprite-texture>
+  in vec4 color;
+  in vec2 uv0;
+  uniform Constant {
+    vec4 inkDark;
+    vec4 inkMid;
+    vec4 paper;
+    vec4 gold;
+    float paperScale;
+    float goldSide;
+    float goldWidth;
+    float dissolve;
+    float edgeSoft;
+  };
+  uniform sampler2D paperTex;
+  vec4 frag () {
+    vec4 tex = texture(cc_spriteTexture, uv0);
+    float a = tex.a;
+    if (a < 0.01) discard;
+    float pn = texture(paperTex, uv0 * paperScale).r;
+    vec2 texel = vec2(1.0 / 640.0, 1.0 / 720.0);
+    float na = texture(cc_spriteTexture, uv0 + vec2(goldSide * goldWidth * texel.x, 0.0)).a;
+    float goldMask = smoothstep(0.55, 0.95, a) * (1.0 - smoothstep(0.05, 0.45, na));
+    goldMask *= step(0.001, goldWidth);
+    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 base = mix(inkDark.rgb, inkMid.rgb, smoothstep(0.0, 0.35, luma));
+    base = mix(base, tex.rgb, smoothstep(0.25, 0.65, luma));
+    base *= 0.94 + 0.12 * pn;
+    float dn = texture(paperTex, uv0 * paperScale * 3.0 + vec2(0.37, 0.71)).r;
+    if (dn < dissolve) discard;
+    float dEdge = (1.0 - smoothstep(0.0, 0.05, abs(dn - dissolve))) * step(0.01, dissolve);
+    base = mix(base, gold.rgb, clamp(goldMask * 0.92 + dEdge * 0.75, 0.0, 1.0));
+    vec4 o = vec4(base, a);
+    o *= color;
+    if (o.a < 0.01) discard;
+    return o;
+  }
+}%

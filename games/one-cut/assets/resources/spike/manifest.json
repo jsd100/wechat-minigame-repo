@@ -1,0 +1,244 @@
+{
+  "assets": [
+    {
+      "id": "spike-background-bg_far",
+      "path": "background/bg_far",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-background-bg_mid",
+      "path": "background/bg_mid",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-background-bg_near",
+      "path": "background/bg_near",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-enemy-enemy_body",
+      "path": "enemy/enemy_body",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-enemy-enemy_core",
+      "path": "enemy/enemy_core",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-enemy-enemy_half_l",
+      "path": "enemy/enemy_half_l",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-enemy-enemy_half_r",
+      "path": "enemy/enemy_half_r",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-hero-hero_dash",
+      "path": "hero/hero_dash",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-hero-hero_idle",
+      "path": "hero/hero_idle",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-hero-hero_slash",
+      "path": "hero/hero_slash",
+      "type": "sprite",
+      "source": "generated-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-paper_tex",
+      "path": "paper_tex",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-hint",
+      "path": "ui/hint",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-ink_bar",
+      "path": "ui/ink_bar",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-paper_card",
+      "path": "ui/paper_card",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-seal_plain",
+      "path": "ui/seal_plain",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-seal_red",
+      "path": "ui/seal_red",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-seal_text",
+      "path": "ui/seal_text",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-ui-title",
+      "path": "ui/title",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-gold_arc",
+      "path": "vfx/gold_arc",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-gold_particle",
+      "path": "vfx/gold_particle",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-gold_stroke",
+      "path": "vfx/gold_stroke",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-ink_splat",
+      "path": "vfx/ink_splat",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-paper_crack",
+      "path": "vfx/paper_crack",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    },
+    {
+      "id": "spike-vfx-paper_shard",
+      "path": "vfx/paper_shard",
+      "type": "sprite",
+      "source": "manual-clean",
+      "tags": [
+        "spike",
+        "not-for-product"
+      ]
+    }
+  ]
+}

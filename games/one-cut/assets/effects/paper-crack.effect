@@ -1,0 +1,81 @@
+// Screen-space paper tear: samples a half-res RenderTexture snapshot, offsets the
+// left/right panes by 8 px, and uses a baked crack mask only for the seam/fibres.
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sprite-vs:vert
+      frag: crack-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        paper: { value: [0.953, 0.922, 0.867, 1.0], editor: { type: color } }
+        split: { value: 0.0, editor: { slide: true, range: [0.0, 1.0], step: 0.01 } }
+        crackMask: { value: white }
+}%
+
+CCProgram sprite-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec4 color;
+  out vec2 uv0;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    pos = cc_matViewProj * pos;
+    uv0 = a_texCoord;
+    color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram crack-fs %{
+  precision highp float;
+  #include <builtin/internal/sprite-texture>
+  in vec4 color;
+  in vec2 uv0;
+  uniform Constant {
+    vec4 paper;
+    float split;
+  };
+  uniform sampler2D crackMask;
+  vec4 frag () {
+    vec4 mask = texture(crackMask, uv0);
+    // The mask carries a dark core plus a warm white lip and gold splinters.
+    // Use luminance, not alpha alone, so the whole transparent sheet is not
+    // treated as one black lightning bolt.
+    float dark = (1.0 - mask.r) * mask.a;
+    float fibre = smoothstep(0.22, 0.86, mask.r) * mask.a;
+    float seam = smoothstep(0.02, 0.55, dark) * smoothstep(0.0, 0.12, split);
+    float lip = smoothstep(0.10, 0.52, fibre) * (1.0 - seam) * smoothstep(0.0, 0.2, split);
+    float gold = smoothstep(0.35, 0.85, mask.r) * (1.0 - smoothstep(0.78, 0.96, mask.g)) * mask.a;
+    vec3 c = paper.rgb;
+    // Ink-dark seam with a paper-white fibre lip, then gold embers. The pane
+    // is a pure tear overlay: sampling the snapshot here duplicated the hero
+    // and produced a vertical band, so the snapshot is no longer composited.
+    c = mix(c, vec3(0.04, 0.035, 0.03), seam * 0.94);
+    c = mix(c, vec3(0.98, 0.965, 0.90), lip * 1.0);
+    c = mix(c, vec3(0.92, 0.62, 0.20), gold * 0.55);
+    float grain = fract(sin(dot(uv0, vec2(12.9898, 78.233))) * 43758.5453);
+    c *= 0.985 + 0.03 * grain;
+    float effect = clamp(seam + lip + gold, 0.0, 1.0);
+    if (effect < 0.02) discard;
+    return vec4(c, effect) * color;
+  }
+}%

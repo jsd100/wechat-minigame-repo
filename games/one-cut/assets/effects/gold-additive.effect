@@ -1,0 +1,64 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sprite-vs:vert
+      frag: gold-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        gold: { value: [0.847, 0.635, 0.290, 1.0], editor: { type: color } }
+        intensity: { value: 1.0, editor: { slide: true, range: [0.0, 3.0], step: 0.01 } }
+        fade: { value: 0.0, editor: { slide: true, range: [0.0, 1.0], step: 0.01 } }
+}%
+
+CCProgram sprite-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec4 color;
+  out vec2 uv0;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    pos = cc_matViewProj * pos;
+    uv0 = a_texCoord;
+    color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram gold-fs %{
+  precision highp float;
+  #include <builtin/internal/sprite-texture>
+  in vec4 color;
+  in vec2 uv0;
+  uniform Constant {
+    vec4 gold;
+    float intensity;
+    float fade;
+  };
+  vec4 frag () {
+    vec4 t = texture(cc_spriteTexture, uv0);
+    float a = t.a * color.a;
+    if (a < 0.01) discard;
+    float f = 1.0 - fade * uv0.y;
+    vec3 c = gold.rgb * intensity * f;
+    return vec4(c, a);
+  }
+}%
