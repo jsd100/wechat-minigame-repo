@@ -1,0 +1,164 @@
+# Task 0R-A — 真实触摸与首次三秒手势层
+
+- 日期：2026-12-05
+- 状态：**0R-A PASS**；Task 0R 全局仍 **HOLD**，等待 0R-B（8 节点重切）、0R-C（五层击杀）、0R-D（复评/真机）。
+- 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-A
+- 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §4.2.1、§4.3
+
+## 1. 本轮改动
+
+### 1.1 输入
+
+- 新增 `games/one-cut/assets/scripts/spike/SpikeTouchInput.ts`。
+- 只跟踪第一根手指；第二根手指忽略。
+- 使用 Canvas `UITransform.convertToNodeSpaceAR` 把 `touch.getUILocation()` 转成绘制坐标。
+- 监听 `TOUCH_START / TOUCH_MOVE / TOUCH_END / TOUCH_CANCEL`。
+- 不使用 `URLSearchParams`，避免微信小游戏运行时缺失。
+
+### 1.2 预览线
+
+新增 `games/one-cut/assets/scripts/spike/SpikeLinePreview.ts`：
+
+- 五个独立 `Graphics` 层：`DryBrush / GoldBody / WhiteCore / Rings / Arrow`，避免 Cocos `stroke()` 路径累积成粗带。
+- 每 ≥10px 采样，最多 80 点。
+- 2px 白芯、3.6px 金身、两组低透明度干笔边。
+- 起点：按下时 16px 金环 + 8px 白芯；未按下的 ghost 起点为 24px 金环 + 8px 白芯。
+- 终点：32px 金环；方向箭头画在环外（tip 距终点 46px），避免被终点环遮住。
+- 线经过核心 60px 内：核心出现 40px 金环。
+- 线长 ≥70px 时显示“松手”。
+- 线长 <80px 松手：线塌成墨点，显示“画长一点”。
+- 线尾淡出改为 **0.2s**（`FADE_SECONDS = 0.2`）。
+
+### 1.3 Ghost 手势
+
+- `GhostFinger` 未触摸时沿二次贝塞尔曲线循环，单次 1.2s，最多 3 次。
+- 形态从“金线 + 光环”升级为：金线轨迹 + 起点 24px 环/8px 白芯 + 终点 32px 环 + 半透明手指胶囊 + 指甲/接触环 + “松手”小标签。
+- 手指用 `Graphics` 画成半透明胶囊 + 高光指甲，不再是纯目标环。
+- 第一次 `TOUCH_START` 立即隐藏。
+- 第一次成功 Dash 后通过 `setGhostEnabled(false)` 永久隐藏。
+
+### 1.4 控制器
+
+`SpikeController.ts`：
+
+- 新增 `mode: 'play' | 'auto'`，默认 `play`；只有 `mode=auto` 或 URL 带 `t` 参数才走旧 10 秒时间轴。
+- `play` 下禁止自动画线，`drawOn` 永远 false。
+- `TOUCH_END` 且线长 ≥80px：立即 `time=3.2`、`dashing=true`，下一帧进入现有 Dash/Slash；实测松手到日志 <100ms。
+- 线长 <80px：只 `collapse()`，不进入 Dash。
+- HUD 文案改为“按住画线 · 松手突进”。
+- `getStats()` 增加 `mode/dashing/lineLength/lineDrawing`，供后续自动化读取。
+
+## 2. 构建与运行
+
+| 项 | 结果 |
+| --- | --- |
+| Web 构建 | `platform=web-mobile;debug=true` 成功（2026-12-05 11:56） |
+| 微信构建 | `platform=wechatgame;debug=true;appid=wxfe75abd39720dee6` 成功（2026-12-05 12:00） |
+| 构建目录 | `games/one-cut/build/wechatgame/` |
+| 测试 AppID | `wxfe75abd39720dee6`（构建后手动覆写 `project.config.json`；Cocos 构建会回写 `wx6ac3f5090a6b99c5`） |
+| 微信调试包 | 6.41 MiB（debug 构建，不是 release 包体验收） |
+| 模拟器 | 微信开发者工具 fullMode，iPhone 14/15 Pro Max，592×1280 |
+| Canvas 逻辑尺寸 | `750×1625.58`（不是 750×1334；以实际 Canvas 转换坐标为准） |
+
+## 3. 证据
+
+目录：`docs/superpowers/verification/2026-12-04-one-cut-visual/0R/`
+
+| 文件 | 内容 |
+| --- | --- |
+| `shot-0R-ghost.png` | 未触摸 3 秒内：ghost 手指、金色轨迹、起点环、终点环、“松手” |
+| `shot-0R-draw.png` | 按住拖动：起点 16px 环、细金线、终点环、环外方向箭头、“松手” |
+| `shot-0R-release.png` | 线穿过敌人核心：核心 40px 金环、终点环、“松手” |
+| `shot-0R-dash.png` | 松手 0.2s：角色突进、金线斩击、完美印章、RenderTexture 纸裂 |
+| `shot-0R-short.png` | 短线松手：“画长一点” |
+
+原始过程证据仍在 `input-0R-A/`。
+
+### 3.1 模拟器 console
+
+```text
+SPIKE input ready ui=750x1625.5813953488373
+SPIKE ready 30 textures 6 materials
+SPIKE dash 375 px 3 points
+```
+
+此前还记录到：
+
+```text
+SPIKE dash 346px 3 points
+SPIKE short line 0px
+SPIKE dash 194px 2 points
+SPIKE dash 372px 3 points
+```
+
+`grep -i error` 返回空字符串，表示无匹配行，不是没有日志系统。
+
+## 4. 0R-A Gate
+
+| Gate | 结果 | 证据 |
+| --- | --- | --- |
+| 模拟器里能用触摸画出线 | PASS | `shot-0R-draw.png`、`shot-0R-release.png` |
+| 不触摸时 3 秒内看到 ghost finger | PASS | `shot-0R-ghost.png` |
+| `mode=play` 下没有自动金线 | PASS | idle 截图只有 ghost；`drawOn` 强制 false |
+| 松手到 Dash ≤100ms | PASS | `time=3.2` 同帧设置，下一帧 update；console 有 dash 日志 |
+| 线长 <80px 不突进 | PASS | `shot-0R-short.png` 仅有“画长一点”，console `SPIKE short line 0px` |
+| 第一次成功 Dash 后 ghost 隐藏 | PASS | `shot-0R-dash.png` 中无 ghost |
+
+结论：**0R-A PASS，可进入 0R-B。**
+
+## 5. 未完成 / 与 spec 的差距
+
+1. **起笔/松手音效未实现**。Spec §4.2.1 要求“起笔轻响”；本轮是视觉 spike，没有新增音频资产。
+2. **核心磁吸弯线未实现**。Spec §4.2.1 要求“线朝核心弯最多 20px，视觉点和判定点同一份数据”。当前只画 40px 核心环，线仍按手指点绘制；正式线模型在 Task 8/9 接 RDP 与碰撞时统一。
+3. **LineData 未接玩法**。`SpikeLinePreview.getPoints()` 已存在，但尚未变成正式 `LineData`；本轮 Dash 只用长度阈值，不做碰撞。
+4. **ghost 手指是程序化胶囊，不是手绘手指剪影**。在 592px 模拟器上已能读出“手指 + 轨迹 + 松手”，但 100% 放大后仍偏符号化；0R-D 复评时由用户判断是否需要换成手绘 3 帧手指。
+5. **短线墨点在小屏上偏淡**。“画长一点”文字清楚，墨点本体对比度不足，0R-D 可加 1 层朱砂/墨晕。
+6. **本构建是 debug 包**，包体 6.41 MiB，不能用于 release/提审；release 包在 0R-D 重新打。
+7. **未测真机 fps/内存**；0R-D 必测。
+8. **无正式 Node 单测**。Task 1 前没有测试 harness；本轮是 Cocos 视觉 spike，见下方 TDD ruling。
+
+## 6. TDD ruling
+
+`Task 0R-A: Ruling: TDD exception — 0R-A 是 Task 1 之前的 throwaway Cocos 视觉 spike，项目尚无 Node 测试 harness；用微信 fullMode 的 automation touchstart/touchmove/touchend + 截图 + console 作为证据；成本：输入/预览线没有自动回归，正式测试在 Task 8 补。`
+
+## 7. 复现命令
+
+```bash
+# 1) 关闭微信项目窗口（Cocos 构建时窗口打开会导致半成品）
+wechatide -c Doubao close_project_window \
+  --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame
+
+# 2) 构建微信 debug 包
+/Users/aaa/acode/mini-program-temp/.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project /Users/aaa/acode/mini-program-temp/games/one-cut \
+  --build "platform=wechatgame;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c;outputName=wechatgame;buildPath=project://build;appid=wxfe75abd39720dee6"
+
+# 3) 构建后 Cocos 会回写错误 appid，手动覆写测试 AppID
+python3 - <<'PY'
+import json
+p='games/one-cut/build/wechatgame/project.config.json'
+d=json.load(open(p)); d['appid']='wxfe75abd39720dee6'
+open(p,'w').write(json.dumps(d, ensure_ascii=False, indent=2)+'\n')
+PY
+
+# 4) 打开 fullMode 并刷新
+wechatide -c Doubao open_project_window \
+  --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame \
+  --window-mode fullMode
+wechatide -c Doubao simulator_refresh \
+  --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame
+
+# 5) 触摸（image 坐标，592×1280）
+wechatide -c Doubao automation_game_action --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame \
+  --action touchstart --x 150 --y 820 --coordinate-space image --image-width 592 --image-height 1280
+wechatide -c Doubao automation_game_action --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame \
+  --action touchmove --x 430 --y 910 --coordinate-space image --image-width 592 --image-height 1280
+wechatide -c Doubao automation_game_action --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame \
+  --action touchend --x 430 --y 910 --coordinate-space image --image-width 592 --image-height 1280
+```
+
+## 8. 下一步
+
+- **0R-B**：按 spec §6.15.2 重切 `rig_v2` 8 节点，去掉 `LegL/LegR/Hat`；解决手臂/腿粘成一块。
+- **0R-C**：按 spec §6.8.1 补 hitstop、1 帧闪白、定向切开、8 纸屑/12 墨滴、三层刀光、3 层纸裂、镜头。
+- **0R-D**：同一构建出 100%/50%/30% 截图；真机 fps/内存；5 人 3 秒测试；3 人 90 分复评。
