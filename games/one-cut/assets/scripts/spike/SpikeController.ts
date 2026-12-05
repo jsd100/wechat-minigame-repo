@@ -451,17 +451,21 @@ export class SpikeController extends Component {
       g.active = false; this.arcGhosts.push(g);
     }
     this.burst = this.spriteNode('InkBurst', this.world, 'vfx/ink_splat', 360, 360, 0.5, 0.5);
+    this.burst.setSiblingIndex(this.enemyHalfL.getSiblingIndex());
     this.burst.active = false;
+    // Keep the split halves above the ink burst so the cut remains readable.
+    this.enemyHalfL.setSiblingIndex(this.world.children.length - 1);
+    this.enemyHalfR.setSiblingIndex(this.world.children.length - 1);
     for (let i = 0; i < 14; i++) {
-      const p = this.spriteNode(`InkDrop${i}`, this.world, 'vfx/ink_splat', 28 + (i % 4) * 10, 28 + (i % 4) * 10, 0.5, 0.5);
+      const p = this.spriteNode(`InkDrop${i}`, this.world, 'vfx/ink_splat', 12 + (i % 4) * 6, 12 + (i % 4) * 6, 0.5, 0.5);
       p.active = false; this.particles.push(p);
     }
     for (let i = 0; i < 8; i++) {
       const n = this.spriteNode(`PaperShard${i}`, this.world, 'vfx/paper_shard', 34 + (i % 3) * 10, 28 + (i % 3) * 8, 0.5, 0.5);
       n.active = false; this.shards.push(n);
     }
-    this.coreFragL = this.spriteNode('CoreFragL', this.world, 'enemy/enemy_core', 74, 74, 0.5, 0.5);
-    this.coreFragR = this.spriteNode('CoreFragR', this.world, 'enemy/enemy_core', 74, 74, 0.5, 0.5);
+    this.coreFragL = this.spriteNode('CoreFragL', this.world, 'enemy/enemy_core', 96, 96, 0.5, 0.5);
+    this.coreFragR = this.spriteNode('CoreFragR', this.world, 'enemy/enemy_core', 96, 96, 0.5, 0.5);
     this.coreFragL.active = false; this.coreFragR.active = false;
     this.shockRing = this.spriteNode('ShockRing', this.world, 'vfx/gold_arc', 420, 420, 0.5, 0.5);
     this.shockRing.getComponent(Sprite)!.color = new Color(255, 246, 218, 255);
@@ -483,7 +487,7 @@ export class SpikeController extends Component {
     this.linePreview = new SpikeLinePreview(this.root);
     // Enemy core in idle world space. The preview uses this only for the
     // 40px "near core" ring; it never snaps the player's line.
-    this.linePreview.setCore({ x: 183, y: -268 });
+    this.linePreview.setCore({ x: 93, y: -68 });
 
     const hud = new Node('Hud'); hud.parent = this.root;
     this.hudRoot = hud;
@@ -584,7 +588,7 @@ export class SpikeController extends Component {
     const T = 10.0;
     const p = ((t % T) + T) % T;
     const heroBaseX = -176, heroBaseY = -560;
-    const enemyX = 190, enemyY = -450;
+    const enemyX = 100, enemyY = -250;
     const coreX = enemyX - 7, coreY = enemyY + 182;
     const ease = (k: number) => k * k * (3 - 2 * k);
     const phase = this.impact.phaseAt(this.impactStarted ? this.impactT : 9999, this.impactPerfect);
@@ -711,6 +715,7 @@ export class SpikeController extends Component {
     this.enemyRoot.setPosition(new Vec3(enemyX, enemyY, 0));
     this.enemyRoot.active = bodyOn || coreOn || (this.impactStarted && p < 5.55);
     this.enemyBody.active = bodyOn;
+    this.enemyCore.active = coreOn;
     if (bodyOn) {
       this.enemyBody.setScale(new Vec3(spawn, spawn, 1));
       const hit = p >= 3.55 && p < 3.82;
@@ -726,26 +731,26 @@ export class SpikeController extends Component {
     if (splitOn) {
       const k = phase.split;
       const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
-      const sep = 64 + 150 * k;
+      const sep = 40 + 60 * k;
       const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
       this.enemyHalfL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
       this.enemyHalfR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
       this.enemyHalfL.angle = slashAngle + 22 * k;
       this.enemyHalfR.angle = slashAngle - 22 * k;
       this.setAlpha(this.enemyHalfL, fade); this.setAlpha(this.enemyHalfR, fade);
-      this.enemyHalfL.setScale(new Vec3(spawn * 0.92, spawn * 0.92, 1));
-      this.enemyHalfR.setScale(new Vec3(spawn * 0.92, spawn * 0.92, 1));
+      this.enemyHalfL.setScale(new Vec3(spawn * 0.55, spawn * 0.55, 1));
+      this.enemyHalfR.setScale(new Vec3(spawn * 0.55, spawn * 0.55, 1));
     }
     const fragOn = this.impactStarted && p < 5.55;
     this.coreFragL.active = fragOn; this.coreFragR.active = fragOn;
     if (fragOn) {
       const k = phase.split;
-      const sep = 64 + 150 * k;
+      const sep = 40 + 60 * k;
       const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
       const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
       this.coreFragL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
       this.coreFragR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
-      this.coreFragL.setScale(new Vec3(0.55, 0.55, 1)); this.coreFragR.setScale(new Vec3(0.55, 0.55, 1));
+      this.coreFragL.setScale(new Vec3(0.72, 0.72, 1)); this.coreFragR.setScale(new Vec3(0.72, 0.72, 1));
       this.setAlpha(this.coreFragL, fade); this.setAlpha(this.coreFragR, fade);
     }
 
@@ -797,14 +802,15 @@ export class SpikeController extends Component {
         this.setAlpha(g, (86 - i * 22) * arcFade);
       }
     }
-    const burstOn = this.impactStarted && this.impactT < 520;
+    const burstOn = this.impactStarted && this.impactT < 180;
     this.burst.active = burstOn;
     if (burstOn) {
-      const k = phase.shardT;
+      const k = Math.min(1, this.impactT / 180);
       this.burst.setPosition(new Vec3(coreX, coreY, 0));
-      const s = 0.22 + 1.65 * k;
+      const s = 0.24 + 1.05 * k;
       this.burst.setScale(new Vec3(s, s, 1));
-      this.setAlpha(this.burst, this.impactT < 100 ? 255 : Math.max(0, 235 * (1 - k * 0.9)));
+      const burstAlpha = this.impactT < 55 ? 255 : Math.max(0, 235 * (1 - (this.impactT - 55) / 70));
+      this.setAlpha(this.burst, burstAlpha);
     }
     for (let i = 0; i < this.particles.length; i++) {
       const n = this.particles[i];
@@ -812,11 +818,11 @@ export class SpikeController extends Component {
       if (n.active) {
         const k = phase.shardT;
         const a = (i / Math.max(1, phase.inkCount)) * Math.PI * 2 + 0.3;
-        const dist = 36 + (230 + (i % 4) * 30) * k;
+        const dist = 30 + (150 + (i % 4) * 24) * k;
         n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist, 0));
         const sc = 0.55 + 0.75 * (1-k);
         n.setScale(new Vec3(sc, sc, 1));
-        this.setAlpha(n, this.impactT < 100 ? 255 : Math.max(0, 230 * (1 - k)));
+        this.setAlpha(n, this.impactT < 55 ? 255 : Math.max(0, 190 * (1 - (this.impactT - 55) / 70)));
       }
     }
     const ringOn = this.impactStarted && this.impactT < 300;

@@ -320,10 +320,11 @@ git commit -m "spike: add five-layer kill impact"
 
 **0R-C gate:** 六帧里至少四层可见；`shards` 数量 8（完美池 8，普通激活 6）；敌人两半沿刀线法线分离；刀光有白芯/收锋；纸裂不是一条黑色闪电。
 
-> 2026-12-05 执行结果：**机械 gate PASS，视觉质量仍 HOLD**。
+> 2026-12-05 执行结果：**机械 gate PASS，视觉质量仍 HOLD；23:20 完成再修正一轮，自评 89/100**。
 > - `npm test --workspace=one-cut` 6/6 PASS；`KillImpact` 纯规则覆盖 hitstop/flash/split/shard/blade/crack/slow-mo。
-> - Web 六帧与微信 fullMode 日志均有证据；微信真实 swipe 触发 `SPIKE dash 386px 17points`、`SPIKE kill impact 60ms 8shards`，无 error。
-> - 已看到白闪、黑墨爆开、沿刀线分离、8 纸屑、三层刀光（白芯+金身+干笔）、金色冲击环、纸裂、完美印章、镜头 shake；但纸裂仍偏“白树枝”，人物腿部/肩口仍偏纸片拼装，整体自评约 82–84，**未到 90**。
+> - Web 六帧与微信 fullMode 日志均有证据；微信真实 swipe 触发 `SPIKE dash 401px 14points`、`SPIKE kill impact 60ms 8shards`，无 error。
+> - 23:20 再修正：纸裂改为近垂直宽纸裂（28px 暖褐暗缝 + 16px 纸白裂唇 + 分叉 + 纤维），`paper-crack.effect` seam 改为 `vec3(0.22,0.17,0.12)`、opacity 0.62；墨爆改为不规则多孔墨溅并把生命周期压到 180ms；红核心碎片 96×96/scale 0.72，并强制隐藏旧 `enemyCore`；敌人两半 `enemyX=100, enemyY=-250`、scale 0.55、`sep=40+60k`，120ms 两半均在画面内；`white_stroke.png` 染金，刀光由白束变金线。
+> - 仍扣分：纸裂白唇偏亮、敌人两半仍偏黑块/右半贴边、墨爆被刀光抢走、人物肩口/腿部纸片感；自评 89，**未到 90**，Task 0R 仍 HOLD，Task 1 阻塞。
 > - 证据 `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-C/kill-6frame-contact.png`；报告 `spike-0R-report.md` §10。
 
 #### Task 0R-D: 0R 复评与 gate（1-2 天）

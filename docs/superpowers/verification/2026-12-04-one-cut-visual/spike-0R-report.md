@@ -297,10 +297,10 @@ wechatide -c Doubao close_project_window --project /Users/aaa/acode/mini-program
 
 # 10. Task 0R-C — 五层击杀（2026-12-05）
 
-- 状态：**机械 gate PASS；视觉质量 HOLD，整体自评 82–84，未到 90**。
+- 状态：**机械 gate PASS；视觉质量 HOLD，自评 89/100，未达到 90 红线**。
 - 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-C
-- 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §6.8.1、§6.10、§6.13
-- 证据目录：`docs/superpowers/verification/2026-12-04-one-cut-visual/0R-C/`
+- 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §6.8.1、§6.10、§6.13、§6.15.2
+- 证据目录：`docs/superpowers/verification/2026-12-04-one-cut-visual/0R-C/`、`wechat-0R-C/`
 
 ## 10.1 本轮改动
 
@@ -313,28 +313,35 @@ wechatide -c Doubao close_project_window --project /Users/aaa/acode/mini-program
 - `gameScaleAt()`：hitstop 0.03×，完美 slow-mo 0.35×。
 - 镜头 shake 普通 3px / 完美 6px；完美 punch-in 4%。
 
-新增 `games/one-cut/tests/kill-impact.test.cjs`，6 条纯规则测试；补齐 `games/one-cut/tools/test-rules.cjs` 最小 Node runner（用 TypeScript `transpileModule`，不新增依赖）。
+新增 `games/one-cut/tests/kill-impact.test.cjs` 6 条测试；补齐 `games/one-cut/tools/test-rules.cjs` 最小 Node runner（TypeScript `transpileModule`，不新增依赖）。
 
 ### 控制器
 
 `SpikeController.ts`：
 
-- 命中 `p>=3.55` 时启动 `impact`，`hitstopRemaining=60`、`slowRemaining=180`；`update()` 用 `gameScale` 推进 `this.time`。
-- 补 8 个 `PaperShard0..7` 池；普通激活 6、完美 8。
-- `KillFlash` 改为 `Graphics` 全屏白矩形；flash 0–16ms，纯白不依赖纸卡 alpha；HUD 保留。
-- 敌人两半沿 `slashNormal = slashAngle + 90°` 分离，旋转 ±22°，默认刀线 -70°；新增 `CoreFragL/CoreFragR` 两个红核心碎片。
-- 刀光 3 层 + 3 残影：`arcDry`（干笔）/ `arc`（金身）/ `arcCore`（白芯）/ `arcGhosts[3]`；四类都改用 `vfx/white_stroke` 同一纹理，分别 tint，解决不同纹理批处理导致白芯被盖住的问题。
+- 命中 `p>=3.55` 启动 `impact`；`hitstopRemaining=60`、`slowRemaining=180`；`update()` 用 `gameScale` 推进 `this.time`。
+- 8 个 `PaperShard0..7` 池；普通激活 6、完美 8；纸屑 34–54px。
+- `KillFlash` 用 `Graphics` 全屏白矩形，0–16ms 纯白；HUD 保留；解决纸卡 alpha 透出残影。
+- 敌人两半沿 `slashNormal = slashAngle + 90°` 分离，旋转 ±22°；`CoreFragL/CoreFragR` 两个红核心碎片，内容尺寸 96×96、scale 0.72。
+- 刀光 3 层 + 3 残影：`arcDry` / `arc` / `arcCore` / `arcGhosts[3]`；统一 `vfx/white_stroke` 纹理，避免不同纹理批处理盖住白芯。
 - `ShockRing` 用 `vfx/gold_arc` 做 260ms 扩散金弧。
-- `InkBurst` 改为 plain Sprite（避免 `ink-enemy` 材质把黑墨变灰），540→360 基准尺寸，命中前 100ms 不透明；14 个墨滴同步放大。
-- 8 个纸屑从 14–28px 提升到 34–54px，飞行距离增加。
-- `KillImpact` shake 3/6px；镜头 zoom 完美 4%。
-- 纸裂仍用 RenderTexture 375×667 + `paper-crack.effect`；overlay 采样 `crackMask` 亮度分暗缝/纸白纤维/金余烬，`effect<0.02` discard；移除了此前整屏 snapshot 偏移。
+- `InkBurst` 用 plain Sprite（避免 `ink-enemy` 材质把黑墨变灰），360×360；当前为不规则多孔墨溅，180ms 生命周期，55ms 后快速衰减，约 125ms 归零；墨滴 12–30px。
+- 纸裂仍用 RenderTexture 375×667 + `paper-crack.effect`；overlay 采样 `crackMask` 亮度分暗缝/纸白纤维/金余烬，`effect<0.02` discard；无 snapshot 偏移。
 
-### 纸裂 / 资产
+### 本轮“再修正一轮”的具体变化
 
-- `paper_crack.png` 重画为“主裂沿 -70° 刀线 + 2 条短分叉 + 纸纤维 + 金余烬”，不再是 3 条等长白树枝。
-- `skirt_front.png` / `skirt_back.png` 中央切透明 V 形腿缝；微信 592×1280 idle 截图中双腿已可读（Web 1080 截图中仍偏弱）。
-- 新增 `vfx/white_stroke.png` 用于白刀芯；`SPIKE ready` 从 30 textures 变为 32 textures。
+1. **纸裂**：mask 从“细白树枝”重画为**近垂直主裂 + 28px 暗缝核心 + 16px 纸白裂唇 + 短分叉 + 纸纤维 + 金余烬**；主裂对齐实际刀光方向；shader 暗缝从近黑改为暖褐 `vec3(0.22,0.17,0.12)`、opacity 0.62；200ms 时呈宽纸裂，不再是细黑闪电。
+2. **墨爆**：`ink_splat.png` 覆盖为不规则多孔墨溅（不新增 asset，避免布局异常）；生命周期 520→180ms；缩放 `0.24+1.05k`；卫星墨滴 12–30px；120ms 不遮敌人两半。
+3. **红核心**：碎片从 74 放大到 96、scale 0.72；`enemyCore` 在 `impactStarted` 后强制 `active=false`，消除旧主核心残留造成的“三四个红点”。
+4. **敌人两半**：`enemyX=100, enemyY=-250`；两半 scale 0.55；`sep=40+60k`（最大 100）；120ms 两半均留在画面内，右半仍贴近右缘。
+5. **刀光颜色**：`white_stroke.png` 由纯白染成金色（保留 alpha 笔刷形状），120–300ms 刀光由白束变为金色刀光，更贴近 A 方案参考图的“金线”。
+
+### 资产
+
+- `paper_crack.png`：750×1334，近垂直宽纸裂 mask；UUID `01ce6d17-b392-4590-a3d9-b67f37e4c3ab` 未变。
+- `ink_splat.png`：覆盖为不规则墨溅；UUID `ad2401f4-cb07-4faf-9795-66a310938483` 未变。
+- `white_stroke.png`：620×56，染为金色；UUID `1542a2b4-e26b-4174-afeb-9bbbbb9a743d` 未变。
+- `skirt_front.png` / `skirt_back.png`：中央 V 腿缝；微信 592×1280 idle 中双腿可读。
 
 ## 10.2 TDD 与验证
 
@@ -354,39 +361,32 @@ PASS game clock: hitstop is near-frozen, perfect slow-mo is 0.35
 one-cut tests: 1 file(s) loaded
 ```
 
-TDD ruling：`KillImpact` 先写失败测试，再实现；控制器与 shader 属于引擎/视觉集成，不能用 Node 纯规则覆盖，使用六帧截图 + 微信 console 证据。`KillImpact` 的 `shakePx` 从 2.5/3.5 调为 3/6，测试未断言具体 shake 值；后续 Task 1 若要把 shake 纳入评分锚点，补断言。
+`KillImpact` 走先失败测试再实现；控制器/shader/贴图属于引擎集成，用六帧截图 + 微信 console 证据，不以 Node 纯规则覆盖。
 
 ## 10.3 Web 六帧
 
-命令/路径：
-
-- `http://127.0.0.1:8126/?mode=auto&kt=<0|50|120|200|300|450>&freeze=1&perfect=1`
-- 构建：`platform=web-mobile;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c`
+构建：`platform=web-mobile;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c`；预览：`http://127.0.0.1:8126/?mode=auto&kt=<0|120|200|300|450|900>&freeze=1&perfect=1`。
 
 | 文件 | 可读内容 | 仍不足 |
 | --- | --- | --- |
-| `0R-C/frame-000ms.png` | 满屏纯白闪，HUD 保留 | 0ms 看不到角色是预期；需确认闪白不会触发光敏不适 |
-| `0R-C/frame-050ms.png` | 黑墨爆开 + 8 白纸屑 + 金色冲击环 + 白芯刀光 | 墨团偏圆、偏重，遮住敌人本体 |
-| `0R-C/frame-120ms.png` | 敌人两半 + 双核心碎片 + 纸裂起点 | 两半仍像黑块，红核心不够醒目 |
-| `0R-C/frame-200ms.png` | 完美印章 + 主纸裂 + 白芯刀光 + 冲击波 | 纸裂仍偏白树枝，不够纸纤维撕裂 |
-| `0R-C/frame-300ms.png` | 裂口/印章淡出，刀光收锋 | 纸裂与角色分离感弱 |
-| `0R-C/frame-450ms.png` | 尾帧 | 敌人残片仍偏黑块 |
+| `0R-C/frame-000ms.png` | 满屏纯白闪，HUD 保留 | 0ms 看不到角色是预期；闪白需做光敏提示 |
+| `0R-C/frame-120ms.png` | 金色刀光 + 敌人两半 + 双红核心 + 纸屑 + 金弧 | 两半仍偏黑块，右半贴右缘 |
+| `0R-C/frame-200ms.png` | 完美印章 + 宽纸裂 + 金色刀光 + 冲击波 | 纸裂白色裂唇偏亮，遮住部分敌人 |
+| `0R-C/frame-300ms.png` | 纸裂持续，刀光收锋 | 纸裂与角色分离感仍弱 |
+| `0R-C/frame-450ms.png` | 尾帧，裂口淡出 | 敌人残片仍偏黑块 |
+| `0R-C/frame-900ms.png` | 击杀后回到 idle 构图 | 敌人两半在 900ms 仍可见，需要后续波次重置 |
 
-总览：`0R-C/kill-6frame-contact.png`（2162×1664）。
+总览：`0R-C/kill-6frame-contact.png`（2138×1602）。
 
-对照结论：**五层都出现**（hitstop 由纯规则 + 0.03× 时间证明，闪白、方向切开、纸屑/墨滴、三层刀光、纸裂/镜头均有帧证据）；但“炫酷/震撼”仍不够，主要扣分在纸裂形状、墨团体积、敌人两半可读性、人物肩口/腿部纸片感。
+对照结论：**五层都出现**（hitstop 纯规则、闪白、方向切开、纸屑/墨滴、三层金色刀光、纸裂/镜头均有帧证据）；相比上一版，**纸裂从细白树枝变为宽纸撕裂、墨爆从圆黑团变为不规则墨溅、红核心从 74 放大到 96、刀光从白束变金线**。仍扣分在：纸裂白唇过亮、敌人两半仍像黑块、右半贴边、人物肩口/腿部纸片感。
 
 ## 10.4 微信 fullMode 验证
 
 构建：
 
 ```bash
-# 关闭项目窗口后
-/Users/aaa/acode/mini-program-temp/.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
-  --project /Users/aaa/acode/mini-program-temp/games/one-cut \
-  --build "platform=wechatgame;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c;outputName=wechatgame;buildPath=project://build"
-# 构建后覆写 project.config.json
-# appid=wxfe75abd39720dee6
+/Users/aaa/acode/mini-program-temp/.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator   --project /Users/aaa/acode/mini-program-temp/games/one-cut   --build "platform=wechatgame;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c;outputName=wechatgame;buildPath=project://build"
+# 构建后覆写 project.config.json appid=wxfe75abd39720dee6
 ```
 
 打开 fullMode → `simulator_refresh` → `simulator_screenshot` → `automation_game_action --action swipe`。
@@ -397,7 +397,7 @@ console：
 SPIKE rig nodes Hips,SkirtBack,Torso,SkirtFront,ArmBack,Head,ArmFront,Blade
 SPIKE input ready ui=750x1625.5813953488373
 SPIKE ready 32 textures 6 materials
-SPIKE dash 386 px 17 points
+SPIKE dash 401 px 14 points
 SPIKE kill impact 60 ms 8 shards
 ```
 
@@ -407,31 +407,30 @@ SPIKE kill impact 60 ms 8 shards
 
 | 文件 | 内容 |
 | --- | --- |
-| `wechat-0R-C/wechat-final-graphics-idle.jpg` | 微信 592×1280 idle；双腿 V 缝可读 |
-| `wechat-0R-C/wechat-final-graphics-idle.jpg` | fullMode idle |
-| `wechat-0R-C/wechat-final-graphics-after-slash.jpg` | 真实 swipe 后截图（已回 idle；console 证明 kill 已触发） |
+| `wechat-0R-C/wechat-idle-final2.jpg` | 微信 592×1280 idle；双腿 V 缝、金色路径、红核心可读 |
+| `wechat-0R-C/wechat-kill-final2.jpg` | 真实 swipe 后截图；截图返回时已回 idle，kill 中段由 console 证明 |
+| `wechat-0R-C/wechat-idle-final.jpg` | 上一版 idle 对照 |
 
-限制：`simulator_screenshot` 在 swipe 后约 1s 才返回，击杀 0.45s 已结束，所以没有截到微信端击杀中段；微信端“五层击杀画面”目前只有 console + Web 帧证据，不能算真机视觉验收。
+限制：`simulator_screenshot` 在 swipe 后约 1s 才返回，击杀 0.45s 已结束，微信端仍没有截到击杀中段；微信端“五层击杀画面”目前只有 console + Web 帧证据，不能算真机视觉验收。
 
 ## 10.5 0R-C Gate 判定
 
 | Gate | 结果 | 说明 |
 | --- | --- | --- |
-| 六帧 ≥4 层可见 | PASS | 闪白/墨爆/纸屑/刀光/纸裂/印章均出现 |
-| 完美 `shards=8` | PASS | 池 8；完美激活 8；普通 6 |
-| 敌人沿刀线法线分离 | PASS（机械） | -70° 刀线 + 法线分离 ±22°；可读性一般 |
-| 刀光白芯/收锋 | PASS | `white_stroke` 同纹理 tint 解决白芯被盖住 |
-| 纸裂不是单条黑闪电 | PASS（弱） | 主裂+2 分叉+纸纤维；仍偏白树枝 |
-| 视觉 ≥90 | **FAIL / HOLD** | 自评 82–84；未达到设计稿 90% 红线 |
+| 六帧 ≥4 层可见 | PASS | 闪白/墨爆/纸屑/金色刀光/纸裂/印章均出现 |
+| 完美 `shards=8` | PASS | 池 8；完美 8；普通 6 |
+| 敌人沿刀线法线分离 | PASS（机械） | 法线分离 ±22°；两半均在 120ms 画面内 |
+| 刀光白芯/收锋 | PASS | 同纹理 tint；本轮纹理已染金 |
+| 纸裂不是单条黑闪电 | PASS（中） | 宽纸裂 + 白唇 + 分叉 + 纤维；白唇仍偏亮 |
+| 视觉 ≥90 | **FAIL / HOLD** | 自评 89/100；未达到 90 红线 |
 
 ## 10.6 仍未解决 / 0R-D 阻塞
 
-1. 纸裂仍偏“白树枝”，不是纸张撕裂的宽纤维边；需要重画 mask 或改用纸片撕裂贴图。
-2. 墨爆是圆形黑团，遮住敌人本体；需要换成不规则多瓣墨溅或降低中心团不透明度。
-3. 敌人两半分离可读性一般，红核心碎片不够醒目；需要更大红核心/白色断口。
-4. 人物腿部在 1080 Web 截图仍偏一块；微信 592 截图已能读出 V 缝，但 30% 剪影未复验。
-5. 肩口/左后臂断臂风险仍在。
-6. 0R-D 的 5 人 3 秒测试、3 人评分、真机 fps/内存/包体未做；Task 0R 仍 HOLD，不得进入 Task 1。
+1. 纸裂白色裂唇过亮，200ms 像一条白色纸带；需要降低 lip alpha 或让裂口露出底层场景。
+2. 敌人两半仍是黑块轮廓，右半贴右缘；需要更大的断口白边或把 `enemyX` 再左移/缩小。
+3. 墨爆在 120ms 被纸裂/刀光抢走；需要把墨爆峰值提前到 60–100ms 或加墨滴密度。
+4. 人物肩口/左后臂断臂风险仍在；腿部 V 缝在微信 592 可读，但 30% 剪影未复验。
+5. 0R-D 的 5 人 3 秒盲测、3 人评分、真机 fps/内存/包体未做；Task 0R 仍 HOLD，不得进入 Task 1。
 
 ## 10.7 复现
 
