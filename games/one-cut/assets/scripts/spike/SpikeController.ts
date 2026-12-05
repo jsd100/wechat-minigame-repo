@@ -63,10 +63,10 @@ export class SpikeController extends Component {
   private world!: Node;
   private heroRoot!: Node;
   private heroDash!: Node;
-  private rigRoot!: Node; private rigHip!: Node; private rigTorso!: Node;
-  private rigHead!: Node; private rigHat!: Node;
-  private rigArmL!: Node; private rigArmR!: Node; private rigSword!: Node;
-  private rigLegL!: Node; private rigLegR!: Node;
+  private rigRoot!: Node; private rigHips!: Node; private rigTorso!: Node;
+  private rigHead!: Node; private rigArmBack!: Node; private rigArmFront!: Node;
+  private rigSkirtBack!: Node; private rigSkirtFront!: Node; private rigBlade!: Node;
+  private rigFeet: Node[] = [];
   private rigParts: Node[] = [];
   private heroShadow!: Node;
   private ghostNodes: Node[] = [];
@@ -113,8 +113,10 @@ export class SpikeController extends Component {
   private async build() {
     const names = [
       'hero/hero_dash',
-      'hero/rig/hat','hero/rig/head','hero/rig/torso_core','hero/rig/arm_l','hero/rig/arm_r',
-      'hero/rig/sword','hero/rig/leg_l_half','hero/rig/leg_r_half',
+      'hero/rig_v2/head_hat','hero/rig_v2/torso',
+      'hero/rig_v2/arm_back','hero/rig_v2/arm_front',
+      'hero/rig_v2/skirt_back','hero/rig_v2/skirt_front',
+      'hero/rig_v2/blade','hero/rig_v2/foot_l','hero/rig_v2/foot_r',
       'enemy/enemy_body','enemy/enemy_core','enemy/enemy_half_l','enemy/enemy_half_r',
       'background/bg_far','background/bg_mid','background/bg_near',
       'vfx/gold_stroke','vfx/gold_arc','vfx/gold_particle','vfx/ink_splat','vfx/paper_shard','vfx/paper_crack',
@@ -235,41 +237,53 @@ export class SpikeController extends Component {
   }
 
   private buildHeroRig() {
-    // 8-node paper puppet: hat, head, torso, two arms, sword, two legs.
-    // Source pixels are used as the local coordinate system; rigRoot scales the doll.
+    // Exact spec 6.15.2 tree: 8 movable nodes, Hips has no Sprite.
+    // SkirtFront is a Torso child; Blade is an ArmFront child. FootL/FootR
+    // are static patches under SkirtFront and are NOT part of the 8.
     this.rigRoot = new Node('HeroRig'); this.rigRoot.parent = this.heroRoot;
     this.rigRoot.setScale(new Vec3(0.42, 0.42, 1));
-    this.rigHip = new Node('Hip'); this.rigHip.parent = this.rigRoot;
-    this.rigHip.setPosition(new Vec3(0, 425, 0));
 
-    this.rigLegL = this.texNode('LegL', this.rigHip, 'hero/rig/leg_l_half', 0.5, 1, 'ink-hero');
-    this.rigLegL.setScale(new Vec3(0.9, 1, 1));
-    this.rigLegL.setPosition(new Vec3(-18, 30, 0));
-    this.rigLegR = this.texNode('LegR', this.rigHip, 'hero/rig/leg_r_half', 0.5, 1, 'ink-hero');
-    this.rigLegR.setScale(new Vec3(0.9, 1, 1));
-    this.rigLegR.setPosition(new Vec3(18, 30, 0));
+    this.rigHips = new Node('Hips'); this.rigHips.parent = this.rigRoot;
+    this.rigHips.setPosition(new Vec3(0, 425, 0));
 
-    this.rigTorso = this.texNode('Torso', this.rigHip, 'hero/rig/torso_core', 0.5, 0, 'ink-hero');
+    this.rigSkirtBack = this.texNode('SkirtBack', this.rigHips, 'hero/rig_v2/skirt_back', 0.5, 1, 'ink-hero');
+    this.rigSkirtBack.setPosition(new Vec3(-10, 142, 0));
+    this.rigSkirtBack.setScale(new Vec3(1.15, 1.2, 1));
+
+    this.rigTorso = this.texNode('Torso', this.rigHips, 'hero/rig_v2/torso', 0.5, 0, 'ink-hero');
     this.rigTorso.setPosition(new Vec3(0, -46, 0));
-    this.rigHead = this.texNode('Head', this.rigTorso, 'hero/rig/head', 0.5, 0, 'ink-hero');
-    this.rigHead.setPosition(new Vec3(0, 543 * 0.94, 0));
-    this.rigHat = this.texNode('Hat', this.rigHead, 'hero/rig/hat', 0.5, 0, 'ink-hero');
-    this.rigHat.setPosition(new Vec3(0, 205 * 0.78, 0));
 
-    this.rigArmL = this.texNode('ArmL', this.rigTorso, 'hero/rig/arm_l', 0.5, 1, 'ink-hero');
-    this.rigArmL.setPosition(new Vec3(-68, 543 * 0.70, 0));
-    this.rigArmL.angle = 6;
-    this.rigArmR = this.texNode('ArmR', this.rigTorso, 'hero/rig/arm_r', 0.5, 1, 'ink-hero');
-    this.rigArmR.setPosition(new Vec3(68, 543 * 0.70, 0));
-    this.rigArmR.angle = -5;
+    this.rigSkirtFront = this.texNode('SkirtFront', this.rigTorso, 'hero/rig_v2/skirt_front', 0.5, 1, 'ink-hero');
+    this.rigSkirtFront.setPosition(new Vec3(8, 140, 0));
+    this.rigSkirtFront.setScale(new Vec3(1.15, 1.2, 1));
 
-    this.rigSword = this.texNode('Sword', this.rigArmR, 'hero/rig/sword', 0.5, 1, 'ink-hero');
-    this.rigSword.setPosition(new Vec3(2, -314 * 0.84, 0));
-    this.rigSword.angle = 14;
+    this.rigArmBack = this.texNode('ArmBack', this.rigTorso, 'hero/rig_v2/arm_back', 0.5, 0.92, 'ink-hero');
+    this.rigArmBack.setPosition(new Vec3(-80, 520, 0));
+    this.rigArmBack.angle = -30;
+
+    this.rigHead = this.texNode('Head', this.rigTorso, 'hero/rig_v2/head_hat', 0.5, 0, 'ink-hero');
+    this.rigHead.setPosition(new Vec3(0, 465, 0));
+
+    this.rigArmFront = this.texNode('ArmFront', this.rigTorso, 'hero/rig_v2/arm_front', 0.5, 0.92, 'ink-hero');
+    this.rigArmFront.setPosition(new Vec3(80, 520, 0));
+    this.rigArmFront.angle = 35;
+
+    this.rigBlade = this.texNode('Blade', this.rigArmFront, 'hero/rig_v2/blade', 0.5, 1, 'ink-hero');
+    this.rigBlade.setPosition(new Vec3(0, -8, 0));
+    this.rigBlade.angle = 14;
+
+    const footL = this.texNode('FootL', this.rigSkirtFront, 'hero/rig_v2/foot_l', 0.5, 0, 'ink-hero');
+    footL.setPosition(new Vec3(-55, -330, 0));
+    const footR = this.texNode('FootR', this.rigSkirtFront, 'hero/rig_v2/foot_r', 0.5, 0, 'ink-hero');
+    footR.setPosition(new Vec3(55, -330, 0));
+    this.rigFeet = [footL, footR];
+
     this.rigParts = [
-      this.rigHat, this.rigHead, this.rigTorso,
-      this.rigArmL, this.rigArmR, this.rigSword, this.rigLegL, this.rigLegR,
+      this.rigHips, this.rigSkirtBack, this.rigTorso,
+      this.rigSkirtFront, this.rigArmBack, this.rigHead,
+      this.rigArmFront, this.rigBlade,
     ];
+    console.log('SPIKE rig nodes ' + this.rigParts.map((n) => n.name).join(','));
   }
 
   private setupPaperCrackRT() {
@@ -554,16 +568,16 @@ export class SpikeController extends Component {
     this.heroRoot.setPosition(new Vec3(hx, hy, 0));
     this.heroRoot.angle = hrot;
     this.setRigAlpha(halpha);
-    this.rigHip.setPosition(new Vec3(0, 425 + hipLift, 0));
-    this.rigTorso.angle = torsoA;
+    this.rigHips.setPosition(new Vec3(0, 425 + hipLift, 0));
+    this.rigTorso.angle = Math.max(-12, Math.min(15, torsoA));
     this.rigTorso.setPosition(new Vec3(torsoShift, -46, 0));
-    this.rigHead.angle = headA;
-    this.rigHat.angle = hatA;
-    this.rigArmL.angle = armLA;
-    this.rigArmR.angle = armRA;
-    this.rigSword.angle = swordA;
-    this.rigLegL.angle = legLA;
-    this.rigLegR.angle = legRA;
+    // SkirtFront must compensate the torso rotation or it cuts through the body.
+    this.rigSkirtFront.angle = Math.max(-20, Math.min(20, -torsoA + legRA * 0.55));
+    this.rigSkirtBack.angle = Math.max(-15, Math.min(15, -torsoA * 0.25 + legLA * 0.45));
+    this.rigHead.angle = Math.max(-8, Math.min(8, headA + hatA * 0.45));
+    this.rigArmBack.angle = Math.max(-30, Math.min(45, -30 + armLA));
+    this.rigArmFront.angle = Math.max(-35, Math.min(75, 35 + armRA));
+    this.rigBlade.angle = Math.max(-10, Math.min(25, swordA));
     this.heroShadow.setPosition(new Vec3(hx, hy + 4, 0));
     this.setAlpha(this.heroShadow, 38 * (halpha / 255));
 

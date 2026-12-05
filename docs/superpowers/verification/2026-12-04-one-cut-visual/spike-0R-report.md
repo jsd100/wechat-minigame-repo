@@ -1,7 +1,7 @@
 # Task 0R-A — 真实触摸与首次三秒手势层
 
 - 日期：2026-12-05
-- 状态：**0R-A PASS**；Task 0R 全局仍 **HOLD**，等待 0R-B（8 节点重切）、0R-C（五层击杀）、0R-D（复评/真机）。
+- 状态：**0R-A / 0R-B PASS**；Task 0R 全局仍 **HOLD**，等待 0R-C（五层击杀）、0R-D（复评/真机）。
 - 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-A
 - 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §4.2.1、§4.3
 
@@ -159,6 +159,136 @@ wechatide -c Doubao automation_game_action --project /Users/aaa/acode/mini-progr
 
 ## 8. 下一步
 
-- **0R-B**：按 spec §6.15.2 重切 `rig_v2` 8 节点，去掉 `LegL/LegR/Hat`；解决手臂/腿粘成一块。
 - **0R-C**：按 spec §6.8.1 补 hitstop、1 帧闪白、定向切开、8 纸屑/12 墨滴、三层刀光、3 层纸裂、镜头。
 - **0R-D**：同一构建出 100%/50%/30% 截图；真机 fps/内存；5 人 3 秒测试；3 人 90 分复评。
+
+
+---
+
+## 9. Task 0R-B — 8 节点纸偶重切
+
+- 日期：2026-12-05
+- 状态：**0R-B gate PASS（仅限 8 节点/剪影契约）；Task 0R 仍 HOLD**，等待 0R-C 五层击杀与 0R-D 90 分复评。
+- 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §6.15.2
+- 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-B Step 1–6
+
+### 9.1 资产重切
+
+不再复用语义错误的旧 `arm_l/arm_r/leg_l_half/leg_r_half`。从原始 8 部件 sheet 人工重切，生成 9 张 PNG + `.meta`：
+
+| 贴图 | 尺寸 | 内容 |
+| --- | ---: | --- |
+| `head_hat.png` | 480×360 | 头 + 斗笠合并；替代旧 `Hat/Head` 两节点 |
+| `torso.png` | 300×560 | 中央躯干、交领、腰带；去掉两侧大袖 |
+| `arm_front.png` | 220×360 | 单条前臂 + 单只手，袖口完整 |
+| `arm_back.png` | 220×360 | 前臂镜像后臂，单只手 |
+| `skirt_front.png` | 240×320 | 前衣摆；不带靴子 |
+| `skirt_back.png` | 240×320 | 后衣摆；不带靴子，暗 10% |
+| `blade.png` | 64×680 | 刀身 + 刀柄；刀尖朝下/右 |
+| `foot_l.png` / `foot_r.png` | 80×60 | 静态脚贴片，挂 `SkirtFront` 下 |
+
+预览：`0R/rig-v2-parts-preview.png`。
+
+### 9.2 运行时节点树
+
+`buildHeroRig()` 已按 §6.15.2 改为：
+
+```text
+HeroRoot
+└─ Hips (无 Sprite)
+   ├─ SkirtBack
+   └─ Torso
+      ├─ SkirtFront
+      │  ├─ FootL
+      │  └─ FootR
+      ├─ ArmBack
+      ├─ Head
+      └─ ArmFront
+         └─ Blade
+```
+
+可动节点精确 8 个：`Hips, SkirtBack, Torso, SkirtFront, ArmBack, Head, ArmFront, Blade`。`FootL/FootR` 不计入 8 节点；不存在 `LegL/LegR/Hat`。
+
+装配参数（以当前 8 节点资产的可视结果为准）：
+
+- 肩点：`ArmBack(-80,520)` / `ArmFront(80,520)`；静止外张 `-30°/+35°`，肩口由 `Torso` 墨云肩压住。
+- `Head(0,465)`；头+斗笠压住颈部，头顶不超出斗笠。
+- `SkirtFront(8,140)`、`SkirtBack(-10,142)`；`scale=(1.15,1.2)`，盖住 `Torso` 下摆与脚贴片接缝。
+- `Blade` 挂 `ArmFront`，`(0,-8)`，`+14°`；刀柄落在前手附近。
+- 绘制顺序：`SkirtBack → Torso → SkirtFront → ArmBack → Head → ArmFront → Blade`。
+- `SkirtFront.angle = -torso.angle + legRA*0.55`，避免躯干旋转时衣摆穿模。
+
+### 9.3 自动/运行验证
+
+命令：
+
+```bash
+node games/one-cut/tools/check_rig_v2.cjs
+```
+
+结果：`exit 0`，9 张贴图尺寸/alpha 正常，`runtime nodes: Hips, SkirtBack, Torso, SkirtFront, ArmBack, Head, ArmFront, Blade`，无旧节点引用。
+
+微信 fullMode console（本次构建）：
+
+```text
+SPIKE rig nodes Hips,SkirtBack,Torso,SkirtFront,ArmBack,Head,ArmFront,Blade
+SPIKE input ready ui=750x1625.58
+SPIKE ready 30 textures 6 materials
+SPIKE dash ... px ... points
+```
+
+`grep -i error` 为空字符串（无匹配行）。
+
+构建：`platform=wechatgame;debug=true;appid=wxfe75abd39720dee6`；构建后手动覆写 `project.config.json` 的 appid 为 `wxfe75abd39720dee6`；模拟器 592×1280。
+
+### 9.4 三档剪影 Gate
+
+证据：
+
+| 文件 | 内容 |
+| --- | --- |
+| `0R/shot-0R-rig-idle-100.png` | 100% idle，8 节点静态装配 |
+| `0R/shot-0R-rig-100.png` | 100% combat（突进/斩击/完美印章/纸裂） |
+| `0R/shot-0R-rig-50.png` | 同一张 combat 的 50% 缩放 |
+| `0R/shot-0R-rig-30.png` | 同一张 combat 的 30% 缩放 |
+| `0R/rig-v2-gate-sheet.png` | idle 100% + combat 100/50/30 对照 |
+
+剪影计数（PIL 阈值 `<95`，8 邻域连通域；hero 区域）：
+- idle 30%：5 个主要块（头/斗笠、躯干+衣摆、左臂、右臂、脚/刀等分离块）；
+- combat 30%：10 个块（含完美印章/刀光/纸裂碎片；hero 本体仍可数出头部、躯干、两臂、脚摆）。
+- 可见负空间：前臂-躯干、头-肩、两脚/衣摆均有白色断开；未见“披风当手臂/一只手两只手/两条裤腿叠黑柱”。
+
+| 0R-B Gate | 结果 | 证据 |
+| --- | --- | --- |
+| 8 节点名称精确 | PASS | check 脚本 + console |
+| 30% combat 剪影 ≥5 块 | PASS | `shot-0R-rig-30.png`，10 块 |
+| 无旧语义节点 | PASS | check 脚本 |
+| 肩口/髋部/手腕接缝 | 部分 PASS | 100% idle 可读；combat 左后臂仍有明显负空间，0R-C 继续修 |
+| 90 分视觉 | **未通过/未评** | 0R-B 只解决 rig 语义；整体仍需 0R-C/D |
+
+> 证据局限：50%/30% 是由同一张 592×1280 截图做高质量缩放，不是独立的 50%/30% 模拟器分辨率截图。它足以验证剪影数量，但不能替代 0R-D 的真机/多分辨率截图。
+
+### 9.5 仍存在的视觉问题
+
+1. `torso.png` 下摆仍是较平的切边，靠 `SkirtFront` 盖住；100% 近看仍像纸片拼装，不是最终 90 分。
+2. 两条手臂是“袖块”而非完整手部剪影；战斗帧左后臂与躯干负空间偏大，读起来有短暂“断臂”风险。
+3. 衣摆是单块三角披风形，尚未做出双向摆动/布料层次；0R-C 的击杀帧会放大这个问题。
+4. 斗笠/头部仍是整块贴图，缺少 2–3 层纸片错位；这是 0R-D 复评的扣分点。
+5. 刀光与刀身偏差、hitstop、闪白、定向切开、8 纸屑/12 墨滴、三层纸裂、镜头均未实现，属于 0R-C。
+
+### 9.6 TDD ruling
+
+`Task 0R-B: Ruling: TDD exception — 资产重切与 Cocos 节点装配属于视觉/资源契约，不是可先行断言的纯规则；用 check_rig_v2.cjs（资源/节点静态契约）+ 微信 fullMode 截图/console 作为证据；纯规则测试从 Task 1 的 Node harness 开始。成本：节点位置/接缝没有自动像素回归，0R-D 靠人工复评。`
+
+### 9.7 复现
+
+```bash
+node games/one-cut/tools/check_rig_v2.cjs
+
+# 关闭微信项目窗口后构建
+wechatide -c Doubao close_project_window --project /Users/aaa/acode/mini-program-temp/games/one-cut/build/wechatgame
+/Users/aaa/acode/mini-program-temp/.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project /Users/aaa/acode/mini-program-temp/games/one-cut \
+  --build "platform=wechatgame;debug=true;startScene=813674ae-f2ab-4817-acc3-6feb3886765c;outputName=wechatgame;buildPath=project://build;appid=wxfe75abd39720dee6"
+# 覆写 appid 后 open fullMode/refresh
+```

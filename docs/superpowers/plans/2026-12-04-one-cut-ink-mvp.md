@@ -225,30 +225,30 @@ git commit -m "spike: add real touch line and first-run gesture"
 - Modify: `games/one-cut/assets/scripts/spike/SpikeController.ts`
 - Create: `.superpowers/sdd/2026-12-04-one-cut-ink-mvp/task-0R-brief.md` 的 rig 章节
 
-- [ ] **Step 1: 重画/重切 8 部件**
+- [x] **Step 1: 重画/重切 8 部件**
 
 按 spec 6.15.2 生成 `head_hat / torso / arm_front / arm_back / skirt_front / skirt_back / blade` 7 张主贴图 + `foot_l/foot_r` 2 张静态脚贴片。禁止复用 `arm_l/arm_r/leg_l_half/leg_r_half`；这三类旧资产语义错误，不能靠旋转修正。
 
-- [ ] **Step 2: 写 `check_rig_v2.cjs`**
+- [x] **Step 2: 写 `check_rig_v2.cjs`**
 
 断言：7 张主贴图存在；尺寸与 spec 6.15.2 表一致（允许 ±10%）；`getRigStats().nodes` 精确等于 `Hips, SkirtBack, Torso, SkirtFront, ArmBack, Head, ArmFront, Blade`；不存在 `LegL/LegR/Hat`；每张主贴图 alpha bbox 非空。
 
 Run: `node games/one-cut/tools/check_rig_v2.cjs`
 Expected: exit 0；输出 8 节点名称与贴图尺寸。
 
-- [ ] **Step 3: 改 `buildHeroRig()`**
+- [x] **Step 3: 改 `buildHeroRig()`**
 
 按 spec 6.15.2 的树重建：`Hips` 为无 Sprite 根；`SkirtFront` 是 `Torso` 子节点并做 `-torso.angle + skirtSwing` 补偿；`Head` 是头+斗笠合并；`ArmBack` 在 `Torso` 下、`Head` 前；`ArmFront` 在 `Head` 后；`Blade` 为 `ArmFront` 子节点。`FootL/FootR` 挂在 `SkirtFront` 下，静态。
 
-- [ ] **Step 4: 设 pivot / z-order / 角度**
+- [x] **Step 4: 设 pivot / z-order / 角度**
 
 按 spec 表设置 pivot；绘制顺序 `SkirtBack→Torso→SkirtFront→ArmBack→Head→ArmFront→Blade`；肩口 8-12px 重叠、髋部由 `SkirtFront` 盖住、手腕 18×10 遮盖；角度限制按表执行，禁止 360° 旋转。
 
-- [ ] **Step 5: 三档剪影验收**
+- [x] **Step 5: 三档剪影验收**
 
 同一次构建截 100%/50%/30% 三张；30% Combat 截图必须能数出 ≥5 个块，且前臂-躯干、两脚/衣摆、头-肩有可见负空间。存 `shot-0R-rig-100.png`、`shot-0R-rig-50.png`、`shot-0R-rig-30.png`。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add games/one-cut/tools games/one-cut/assets/resources/spike/hero/rig_v2 games/one-cut/assets/scripts/spike docs/superpowers/verification/2026-12-04-one-cut-visual/0R
@@ -256,6 +256,8 @@ git commit -m "spike: rebuild 8-node paper puppet rig"
 ```
 
 **0R-B gate:** 8 节点名称精确；30% 剪影 ≥5 块；无“披风当手臂/一只手两只手/两条裤腿叠黑柱”；任一失败，停止 0R-C，先重切。
+
+> 2026-12-05：0R-B gate PASS（8 节点精确；30% combat 剪影 10 块；旧节点清零）。证据 `docs/superpowers/verification/2026-12-04-one-cut-visual/0R/`，报告 `spike-0R-report.md` §9。注意：50%/30% 为同一 100% 截图的高质量缩放，非独立分辨率截图；肩口/左后臂仍有断臂风险，0R-C 继续修。90 分未评，Task 0R 仍 HOLD。
 
 #### Task 0R-C: 五层击杀（3-4 天）
 
