@@ -549,23 +549,20 @@ export class SpikeController extends Component {
 
   private anchorGhostToActors() {
     if (!this.linePreview) return;
-    const ui = this.root.getComponent(UITransform);
-    if (!ui) return;
-    // The idle pose is authored at 600px high, anchored at the feet. The sword
-    // hand sits at ~(-125,-207) in canvas-local design units; the endpoint is
-    // resolved from the actual core so a layout tweak cannot detach the hint.
-    const core = this.enemyCore.worldPosition.clone();
-    const end = ui.convertToNodeSpaceAR(core);
-    // Resolve the sword hand from the live hero root instead of guessing root
-    // coordinates: Canvas/root transforms differ between web and WeChat.
+    // SpikeRoot is a plain Node with no UITransform; Canvas owns the UI transform.
+    // Using the Canvas UITransform here returned null and silently skipped every
+    // hint update. Resolve in SpikeRoot local space with its inverse world matrix.
     const handWorld = this.heroRoot.worldPosition.clone();
-    handWorld.x += 205;
-    handWorld.y += 20;
-    const hand = ui.convertToNodeSpaceAR(handWorld);
-    const start = { x: hand.x, y: hand.y };
-    this.linePreview.setGhostPoints(start, { x: end.x, y: end.y });
+    // Hand offset in hero design units: the 600px pose is authored with the sword
+    // hand above the feet. Tuned against the source idle render, not guessed root px.
+    handWorld.x += 64;
+    handWorld.y += 336;
+    const start = this.root.inverseTransformPoint(new Vec3(), handWorld);
+    const coreWorld = this.enemyCore.worldPosition.clone();
+    const end = this.root.inverseTransformPoint(new Vec3(), coreWorld);
+    this.linePreview.setGhostPoints({ x: start.x, y: start.y }, { x: end.x, y: end.y });
     this.linePreview.setCore({ x: end.x, y: end.y });
-    console.log('SPIKE ghost anchor', `s=${start.x},${start.y}`,
+    console.log('SPIKE ghost anchor', `s=${start.x.toFixed(1)},${start.y.toFixed(1)}`,
       `e=${end.x.toFixed(1)},${end.y.toFixed(1)}`);
   }
 

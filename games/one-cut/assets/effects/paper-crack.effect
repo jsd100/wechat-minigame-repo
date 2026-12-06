@@ -63,18 +63,18 @@ CCProgram crack-fs %{
     float dark = (1.0 - mask.r) * mask.a;
     float fibre = smoothstep(0.22, 0.86, mask.r) * mask.a;
     float seam = smoothstep(0.02, 0.55, dark) * smoothstep(0.0, 0.12, split);
-    float lip = smoothstep(0.10, 0.52, fibre) * (1.0 - seam) * smoothstep(0.0, 0.2, split);
+    float lip = smoothstep(0.42, 0.92, fibre) * (1.0 - seam) * smoothstep(0.0, 0.2, split);
     float gold = smoothstep(0.35, 0.85, mask.r) * (1.0 - smoothstep(0.78, 0.96, mask.g)) * mask.a;
     vec3 c = paper.rgb;
     // Ink-dark seam with a paper-white fibre lip, then gold embers. The pane
     // is a pure tear overlay: sampling the snapshot here duplicated the hero
     // and produced a vertical band, so the snapshot is no longer composited.
-    c = mix(c, vec3(0.22, 0.17, 0.12), seam * 0.92);
-    c = mix(c, vec3(0.98, 0.965, 0.90), lip * 0.08);
+    c = mix(c, vec3(0.10, 0.08, 0.06), seam * 0.94);
+    c = mix(c, vec3(0.99, 0.968, 0.91), lip * 0.58);
     c = mix(c, vec3(0.92, 0.62, 0.20), gold * 0.34);
     float grain = fract(sin(dot(uv0, vec2(12.9898, 78.233))) * 43758.5453);
     c *= 0.985 + 0.03 * grain;
-    float effect = clamp(seam * 0.95 + lip * 0.06 + gold * 0.24, 0.0, 0.9);
+    float effect = clamp(seam * 0.95 + lip * 0.26 + gold * 0.24, 0.0, 0.9);
     if (effect < 0.02) discard;
     return vec4(c, effect) * color;
   }

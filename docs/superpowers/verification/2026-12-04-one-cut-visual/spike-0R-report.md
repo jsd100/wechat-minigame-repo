@@ -1,7 +1,7 @@
 # Task 0R-A — 真实触摸与首次三秒手势层
 
 - 日期：2026-12-05
-- 状态：**0R-A / 0R-B / 0R-C 机械项 PASS，0R-E 部分 PASS（自评 88）**；Task 0R 全局仍 **HOLD**，等待 0R-F 视觉收口、0R-D 复评/真机。
+- 状态：**0R-A / 0R-B / 0R-C 机械项 PASS，0R-E 部分 PASS（自评 88），0R-F 代码/证据完成（自评 90，外部测试未做）**；Task 0R 全局仍 **HOLD**，等待 5 人 3 秒、3 人评分、真机性能。
 - 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-A
 - 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §4.2.1、§4.3
 
@@ -561,4 +561,143 @@ SPIKE kill impact 60 ms 8 shards
   --build "configPath=$(pwd)/games/one-cut/build.wechatgame.json"
 # 构建后覆写 games/one-cut/build/wechatgame/project.config.json 的 appid
 # 微信开发者工具打开 games/one-cut/build/wechatgame，simulator_refresh，automation_game_action swipe
+```
+
+
+---
+
+## 12. Task 0R-F — 剑手提示、纸裂重做、90 复测包
+
+- 日期：2026-12-06
+- 状态：**代码/证据完成；外部测试未执行，不能判 gate PASS。**
+- 自评：**90/100**（A18/B13/C13/D14/E15/F9/G8）；G 的 8 是按“真机未测 80% 计”，不是实测。
+
+### 12.1 起点环根因（已确认）
+
+`SpikeRoot` 是普通 `Node`，不是 Canvas；它没有 `UITransform`。旧 `anchorGhostToActors()`：
+
+```ts
+const ui = this.root.getComponent(UITransform);
+if (!ui) return;
+```
+
+`getComponent(UITransform)` 返回 `null`，函数在 `setGhostPoints()` 之前直接 return。所以之前所有 `start` 坐标修改都没有执行；画面上的起点环一直是 `SpikeLinePreview` 构造函数的默认 `ghostStart`，恰好落在胯部。这也解释了为什么改 `-49,-370`、`-560,-265`、`heroRoot.worldPosition` 都“几乎不动”。
+
+### 12.2 修复
+
+`SpikeController.anchorGhostToActors()`：
+
+```ts
+const handWorld = this.heroRoot.worldPosition.clone();
+handWorld.x += 64;
+handWorld.y += 336;
+const start = this.root.inverseTransformPoint(new Vec3(), handWorld);
+const coreWorld = this.enemyCore.worldPosition.clone();
+const end = this.root.inverseTransformPoint(new Vec3(), coreWorld);
+this.linePreview.setGhostPoints(
+  { x: start.x, y: start.y },
+  { x: end.x, y: end.y },
+);
+```
+
+- 起点：`heroRoot.worldPosition + (64,336)`，右手剑柄附近；不再是固定 root 坐标。
+- 终点：实际 `enemyCore.worldPosition` 转 SpikeRoot local。
+- 微信 console 已出现：
+  `SPIKE ghost anchor s=-112.0,-224.0 e=93.6,-82.6`，证明函数不再提前 return。
+- 截图 `0R-F/wechat-idle.png`：起点 24px 环在剑手，`按住起笔` 在环上方，线到红核心。
+
+### 12.3 纸裂重做
+
+- `paper_crack.png`：750×1334，暗缝 16px、暖白纸唇 34px、5 根分叉；保留原 `.meta` UUID。
+- `paper-crack.effect`：
+  - `lip` 0.08 → 0.58；
+  - `effect` 的 lip 项 0.06 → 0.26；
+  - 暗缝颜色 `0.22/0.17/0.12` → `0.10/0.08/0.06`，更黑。
+- `crackPane.scaleX` 0.68 → 0.78。
+- 120ms 不裂；200ms 才裂。200ms 是暗缝 + 纸白边 + 分叉，不再是单根棕色枝条；代价是裂线更粗、更抢画面，需要 3 人评分确认是否过火。
+
+### 12.4 构建与微信
+
+- Web：Cocos CLI `build.web-mobile.json`，预览 `http://127.0.0.1:8146/`。
+- 微信：Cocos CLI `build.wechatgame.json`，覆写 `project.config.json` 的 `appid=wxfe75abd39720dee6`，`simulator_refresh`。
+- 微信 swipe `190,820 → 365,681`（592×1280 截图坐标）触发成功。
+
+console：
+
+```text
+SPIKE ghost anchor s=-112.0,-224.0 e=93.6,-82.6
+SPIKE ready 35 textures 6 materials
+SPIKE dash 283 px 17 points
+SPIKE kill impact 60 ms 8 shards
+```
+
+`grep -i error`：空字符串（无匹配行）。
+
+### 12.5 证据
+
+目录：`docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/`
+
+| 文件 | 内容 |
+| --- | --- |
+| `web-idle.png` | Web idle；起点环在剑手 |
+| `web-kill-120.png` | 120ms：白闪/两半/纸屑/金刀光，无纸裂 |
+| `web-kill-200.png` | 200ms：两半/核心碎片/厚纸裂/完美印章 |
+| `wechat-idle.png` | 微信 592×1280 idle；起点环在剑手 |
+| `README.md` | 0R-F 状态、证据、测试顺序 |
+| `3s-test.md` | 5 人 3 秒盲测记录表 |
+| `reviewer-template.md` | 6.13 七维评分/一票否决 |
+| `device-performance.md` | 真机性能记录表 |
+
+微信击杀中段仍未截到：`simulator_screenshot` 返回时 kill 0.45s 已结束；console 证明 kill 触发，视觉帧用 Web 同 build 证据，不伪造。
+
+### 12.6 0R-F 自评
+
+| 维度 | 权重 | 0R-E | 0R-F | 变化理由 |
+| --- | ---: | ---: | ---: | --- |
+| A 造型/剪影 | 20 | 18 | 18 | 未改英雄 |
+| B 水墨材质/纸感 | 15 | 13 | 13 | 未改材质 |
+| C 金线/朱砂 | 15 | 13 | 13 | 未改金线 |
+| D 构图/背景 | 15 | 14 | 14 | 未改构图 |
+| E 动画/打击 | 15 | 14 | 15 | 纸裂更可读 |
+| F UI/字体/印章 | 10 | 8 | 9 | 起点环到剑手 |
+| G 性能/小屏 | 10 | 8 | 8 | 真机未测，80% 计 |
+| **总分** | **100** | **88** | **90** | **自评过线，但外部测试未做** |
+
+### 12.7 Gate 判定（不得写 PASS）
+
+| Gate | 状态 | 说明 |
+| --- | --- | --- |
+| 起点环在剑手 | PASS | 微信 `SPIKE ghost anchor` + `wechat-idle.png` |
+| 200ms 纸裂可读 | PASS（自评） | `web-kill-200.png`；需 3 人确认是否过粗 |
+| 微信 console 无 error | PASS | `grep -i error` 为空 |
+| 自评 ≥90 | PASS | 90/100 |
+| 5 人 3 秒 ≥4/5 | **BLOCKED** | 需 5 名未预训练的人 |
+| 30% 缩略图 ≥4/5 | **BLOCKED** | 需 5 人看图 |
+| 3 人独立评分 ≥90 | **BLOCKED** | 需用户 + 2 名未看过的人 |
+| 真机 ≥45fps / drawcall ≤80 / 主包 ≤4MB | **BLOCKED** | 当前只有微信模拟器 |
+
+**结论：Task 0R 仍 HOLD；不得进入 0R-D / Task 1。** 0R-F 的代码收口已完成，剩下的是人和真机，不是继续盲调参数。
+
+### 12.8 下一步
+
+1. 用户找 5 名未预训练的人做 3 秒盲测，按 `3s-test.md` 记录原话；≥4/5 才继续。
+2. 同一张 `web-kill-200.png` 缩 30%，找 5 人指核心；≥4/5 才继续。
+3. 用户 + 2 名未看过的人按 `reviewer-template.md` 独立打分；平均 ≥90 且无维度 <80%。
+4. iPhone + 中低端安卓真机测 fps/drawcall/包体。
+5. 全过后才把 0R-F 标 PASS，进入 0R-D；任一不过，只改提示/纸裂，不扩大范围。
+
+### 12.9 复现
+
+```bash
+# Web
+./.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project games/one-cut \
+  --build "configPath=$(pwd)/games/one-cut/build.web-mobile.json"
+
+# 微信
+./.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project games/one-cut \
+  --build "configPath=$(pwd)/games/one-cut/build.wechatgame.json"
+# 覆写 build/wechatgame/project.config.json appid=wxfe75abd39720dee6
+# 微信开发者工具 refresh → swipe
 ```

@@ -1190,7 +1190,9 @@ HeroRoot (脚底中心)
 - 可见英雄与敌人、HUD、VFX 的绘制顺序：`HeroShadow → HeroPose* → Enemy → VFX`；`HeroPose` 必须在 `HeroRig` 之上或被隐藏，禁止双渲染。
 - 状态必须切换：`idle → dash → slash → idle`；不允许 dash/slash 同时 active。姿势切换由 0.06s hitstop + 1 帧白闪遮蔽，不能出现两张全身图叠影。
 
-**手势提示（0R-E 一并修复）**
+**手势提示（0R-E 一并修复；2026-12-06 0R-F 修订）**
+
+> **0R-F 根因修订：** `SpikeRoot` 是普通 Node，没有 `UITransform`；旧实现用 `this.root.getComponent(UITransform)` 得到 null 后直接 return，提示坐标修改全部无效。现在必须用 `SpikeRoot.inverseTransformPoint()` 把 `heroRoot.worldPosition + (64,336)` 转到 SpikeRoot local；`ghostStart` 是动态值，不再使用固定 `(-198,-280)`。微信实测 `s=-112.0,-224.0 e=93.6,-82.6`，起点环在右手剑柄。固定常量仅作为旧版回退，不得作为验收依据。
 
 - `SpikeLinePreview` 的 ghost 必须常驻显示：起点在英雄剑手（`ghostStart≈(-198,-280)`），终点在敌人核心（`ghostEnd≈(93,-68)`）；曲线 + 方向箭 + 起终点环 + 指尖。
 - 轨道至少三层：墨色底衬（alpha 0.38，宽 13）、金身（宽 7）、暖白芯（宽 2.6）；再叠 `按住起笔` 与 `松手` 两个标签。静止/手机小屏也必须可读，不得只留一个环。

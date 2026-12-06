@@ -399,6 +399,64 @@ git commit -m "spike: source-pose hero and readable gesture hint"
 
 **0R-E gate:** 三姿势切换无双渲染；提示 3 秒内可读；击杀五层可见；微信 console 无 error；A≥18/E≥12。通过后进入 0R-D 复评；不通过先修本任务，不得直接 Task 1。
 
+#### Task 0R-F: 0R-E 收口 — 剑手提示、纸裂重做、90 复测包（0.5 天）
+
+**背景：** 0R-E 自评 88，用户要求继续 0R-F。只做三件事：起点环真正落到剑手；纸裂不再像单根棕色枝条；准备 3 秒盲测/3 人评分/真机性能的复测包。不扩展玩法，不改关卡规则。
+
+**Files:**
+- Modify: `games/one-cut/assets/scripts/spike/SpikeController.ts`
+- Modify: `games/one-cut/assets/effects/paper-crack.effect`
+- Modify: `games/one-cut/assets/resources/spike/vfx/paper_crack.png`
+- Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/README.md`
+- Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/3s-test.md`
+- Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/reviewer-template.md`
+- Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/device-performance.md`
+- Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-F/*.png`
+- Modify: `docs/superpowers/verification/2026-12-04-one-cut-visual/spike-0R-report.md`
+
+**Step 1: 找起点环根因**
+
+- [x] 记录：`SpikeRoot` 是普通 Node，没有 `UITransform`；旧 `anchorGhostToActors()` 用 `this.root.getComponent(UITransform)` 得到 null 后直接 return，导致所有起点坐标修改都没执行。
+- [x] 改成 `this.root.inverseTransformPoint(new Vec3(), handWorld)`；保留 `SPIKE ghost anchor` 日志作为可验证证据。
+- [x] 期望微信 console 出现 `SPIKE ghost anchor s=..., e=...`，不再缺失。
+
+**Step 2: 剑手锚点**
+
+- [x] 起点 = `heroRoot.worldPosition + (64,336)`，再转 SpikeRoot local；终点 = `enemyCore.worldPosition` 转 local。
+- [x] 目视：起点 24px 环落在英雄右手剑柄，`按住起笔` 在环上方，线到红核心。
+- [x] 不改变真实触摸线的起点逻辑；只改 ghost。
+
+**Step 3: 纸裂重做**
+
+- [x] 重画 `paper_crack.png`：暗缝 16px、暖白纸唇 34px、5 根分叉，750×1334。
+- [x] `paper-crack.effect`：`lip` 0.08→0.58，`effect` 的 lip 项 0.06→0.26；暗缝更黑，白唇更窄。
+- [x] `crackPane.scaleX` 0.68→0.78；120ms 不裂，200ms 裂。
+- [x] 目视：200ms 是暗缝+纸白边+分叉，不再是单根棕色枝条。
+
+**Step 4: 构建与证据**
+
+- [x] Web 构建；截图 idle、120ms、200ms 到 `0R-F/`。
+- [x] 微信构建 + AppID 覆写 + `simulator_refresh`；console 有 `SPIKE ghost anchor`、`SPIKE dash`、`SPIKE kill impact`；`grep -i error` 为空。
+- [x] 微信 idle 截图，起点环在剑手。
+- [ ] 微信击杀中段截图（`simulator_screenshot` 延迟约 1s，kill 0.45s 已结束；用 console + Web 帧证据，不伪造）。
+
+**Step 5: 复测包**
+
+- [x] 写 `3s-test.md`：5 人、不教、3 秒、第一句原话、≥4/5 动作词。
+- [x] 写 `reviewer-template.md`：6.13 七维权重/最低分/一票否决。
+- [x] 写 `device-performance.md`：iPhone + 中低端安卓、fps/drawcall/包体。
+- [ ] 执行 5 人 3 秒测试（需要 5 名未预训练的人）。
+- [ ] 执行 3 人独立评分（用户 + 2 名未看过的人）。
+- [ ] 真机性能（当前只有模拟器）。
+
+**Step 6: 自评与 gate**
+
+- [x] 自评：A18/B13/C13/D14/E15/F9/G8 = **90/100**；但 G 的 8 是按“真机未测 80% 计”，不是实测。
+- [ ] 3 秒 ≥4/5、30% 核心 ≥4/5、3 人平均 ≥90、真机 ≥45fps 全部有数据后，才能写 0R-F PASS。
+- [ ] 未完成前 Task 0R 继续 HOLD，不得进入 0R-D / Task 1。
+
+**0R-F gate:** 起点环在剑手、200ms 纸裂可读、微信 console 无 error、自评 ≥90；外部测试三项完成后才算 PASS。未过只改提示/纸裂，不扩大范围。
+
 #### Task 0R-D: 0R 复评与 gate（1-2 天）
 
 > 2026-12-06：0R-D 之前插入 0R-E（源图三姿势保真）；0R-E 未过不得复评。
