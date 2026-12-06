@@ -51,6 +51,8 @@ export class SpikeLinePreview {
   private ghostReleaseNode: Node;
   private releaseNode: Node;
   private releaseLabel: Label;
+  private startHintNode: Node;
+  private startHintLabel: Label;
   private shortNode: Node;
   private shortLabel: Label;
   private shortT = 0;
@@ -66,9 +68,9 @@ export class SpikeLinePreview {
   private ghostEnabled = true;
   private ghostPhase = 0;
   private ghostLoops = 0;
-  private readonly ghostStart: LinePoint = { x: -208, y: -408 };
-  private readonly ghostControl: LinePoint = { x: -76, y: -156 };
-  private readonly ghostEnd: LinePoint = { x: 148, y: -302 };
+  private ghostStart: LinePoint = { x: -198, y: -280 };
+  private ghostControl: LinePoint = { x: -78, y: -166 };
+  private ghostEnd: LinePoint = { x: 93, y: -68 };
 
   constructor(parent: Node, width = 750, height = 1334) {
     this.ghostNode = new Node('GhostFinger');
@@ -76,6 +78,7 @@ export class SpikeLinePreview {
     this.ghostNode.layer = Layers.Enum.UI_2D;
     const ghostUI = this.ghostNode.addComponent(UITransform);
     ghostUI.setContentSize(width, height);
+    ghostUI.setAnchorPoint(0.5, 0.5);
     this.ghostG = this.ghostNode.addComponent(Graphics);
     this.ghostG.lineCap = Graphics.LineCap.ROUND;
     this.ghostG.lineJoin = Graphics.LineJoin.ROUND;
@@ -105,6 +108,7 @@ export class SpikeLinePreview {
     this.node.layer = Layers.Enum.UI_2D;
     const ui = this.node.addComponent(UITransform);
     ui.setContentSize(width, height);
+    ui.setAnchorPoint(0.5, 0.5);
 
     this.dryG = this.makeLayer('DryBrush', width, height, Graphics.LineCap.ROUND);
     this.bodyG = this.makeLayer('GoldBody', width, height, Graphics.LineCap.ROUND);
@@ -129,6 +133,26 @@ export class SpikeLinePreview {
     outline.color = new Color(30, 24, 18, 235);
     outline.width = 2;
     this.releaseNode.active = false;
+
+    // Persistent start cue: the ghost path alone reads as decoration on a busy
+    // ink background, so pair it with a direct verb at the hero's sword hand.
+    this.startHintNode = new Node('StartHint');
+    this.startHintNode.parent = this.node;
+    this.startHintNode.layer = Layers.Enum.UI_2D;
+    const shui = this.startHintNode.addComponent(UITransform);
+    shui.setContentSize(128, 28);
+    this.startHintLabel = this.startHintNode.addComponent(Label);
+    this.startHintLabel.string = '按住起笔';
+    this.startHintLabel.fontSize = 17;
+    this.startHintLabel.lineHeight = 21;
+    this.startHintLabel.color = new Color(255, 242, 207, 245);
+    this.startHintLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
+    this.startHintLabel.verticalAlign = Label.VerticalAlign.CENTER;
+    this.startHintLabel.overflow = Label.Overflow.NONE;
+    const shOutline = this.startHintNode.addComponent(LabelOutline);
+    shOutline.color = new Color(30, 24, 18, 235);
+    shOutline.width = 2;
+    this.startHintNode.setPosition(new Vec3(this.ghostStart.x, this.ghostStart.y + 46, 0));
 
     this.shortNode = new Node('ShortLineHint');
     this.shortNode.parent = this.node;
@@ -155,6 +179,7 @@ export class SpikeLinePreview {
     n.layer = Layers.Enum.UI_2D;
     const ui = n.addComponent(UITransform);
     ui.setContentSize(width, height);
+    ui.setAnchorPoint(0.5, 0.5);
     const g = n.addComponent(Graphics);
     g.lineCap = cap as Graphics['lineCap'];
     g.lineJoin = Graphics.LineJoin.ROUND;
@@ -182,6 +207,7 @@ export class SpikeLinePreview {
     this.shortNode.active = false;
     this.shortT = 0;
     this.ghostNode.active = false;
+    this.startHintNode.active = false;
     this.render();
   }
 
@@ -205,6 +231,7 @@ export class SpikeLinePreview {
     this.drawing = false;
     this.releaseNode.active = false;
     this.shortNode.active = false;
+    this.startHintNode.active = false;
     this.render();
     return { length: this.getLength(), points: this.points.map((v) => ({ x: v.x, y: v.y })) };
   }
@@ -250,12 +277,26 @@ export class SpikeLinePreview {
     this.corePoint = p ? { x: p.x, y: p.y } : null;
   }
 
+  /** Anchor the ghost to the actual hand/core instead of guessed layout units. */
+  setGhostPoints(start: LinePoint, end: LinePoint): void {
+    this.ghostStart = { x: start.x, y: start.y };
+    this.ghostEnd = { x: end.x, y: end.y };
+    this.ghostControl = {
+      x: start.x + (end.x - start.x) * 0.42,
+      y: start.y + (end.y - start.y) * 0.58,
+    };
+    this.startHintNode.setPosition(new Vec3(this.ghostStart.x, this.ghostStart.y + 46, 0));
+    this.ghostReleaseNode.setPosition(new Vec3(this.ghostEnd.x, this.ghostEnd.y + 44, 0));
+    this.renderGhost();
+  }
+
   getPoints(): LinePoint[] {
     return this.points.map((v) => ({ x: v.x, y: v.y }));
   }
 
   setGhostEnabled(enabled: boolean): void {
     this.ghostEnabled = enabled;
+    this.startHintNode.active = enabled;
     if (!enabled) {
       this.ghostNode.active = false;
     } else if (!this.drawing && !this.points.length && this.collapseT <= 0) {
@@ -270,12 +311,14 @@ export class SpikeLinePreview {
     this.ghostPhase = 0;
     this.ghostLoops = 0;
     this.ghostNode.active = true;
+    this.startHintNode.active = true;
     this.renderGhost();
   }
 
   setCaptureHidden(hidden: boolean): void {
     this.node.active = !hidden;
     this.ghostNode.active = !hidden && this.ghostEnabled && !this.drawing && !this.fading && this.collapseT <= 0;
+    this.startHintNode.active = !hidden && this.ghostEnabled;
   }
 
   update(dt: number, allowGhost: boolean): void {
@@ -361,10 +404,10 @@ export class SpikeLinePreview {
 
     // Dry brush: a slightly offset low-alpha edge. The offset is deliberately
     // small; a big offset reads as a double line instead of paper fibre.
-    this.offsetPath(this.dryG, 1.2, alpha(GOLD_DARK, 0.42 * fade), 6.4);
-    this.offsetPath(this.dryG, -0.8, alpha(GOLD_DARK, 0.28 * fade), 4.6);
-    this.strokePath(this.bodyG, alpha(GOLD, 0.98 * fade), 3.6, 0);
-    this.strokePath(this.coreG, alpha(WHITE, 0.92 * fade), 2.0, 20);
+    this.offsetPath(this.dryG, 1.6, alpha(GOLD_DARK, 0.50 * fade), 10.0);
+    this.offsetPath(this.dryG, -1.0, alpha(GOLD_DARK, 0.34 * fade), 7.0);
+    this.strokePath(this.bodyG, alpha(GOLD, 0.98 * fade), 5.6, 0);
+    this.strokePath(this.coreG, alpha(WHITE, 0.95 * fade), 2.6, 20);
 
     // A few dry-brush fibres just outside the core.
     this.detailG.lineWidth = 1;
@@ -460,32 +503,68 @@ export class SpikeLinePreview {
   private renderGhost(): void {
     const t = Math.max(0, Math.min(1, this.ghostPhase));
     const finger = quad(this.ghostStart, this.ghostControl, this.ghostEnd, t);
-    const tangent = this.ghostTangent(t);
     const g = this.ghostG;
     g.clear();
 
-    g.lineWidth = 3;
-    g.strokeColor = alpha(GOLD, 0.58);
+    // A persistent paper-gold gesture rail: ink shadow, outer wash, gold body,
+    // white core. The dark underlay is what keeps the rail readable on paper.
+    g.lineWidth = 13;
+    g.strokeColor = alpha(INK, 0.38);
+    g.moveTo(this.ghostStart.x, this.ghostStart.y);
+    g.quadraticCurveTo(this.ghostControl.x, this.ghostControl.y, this.ghostEnd.x, this.ghostEnd.y);
+    g.stroke();
+
+    g.lineWidth = 20;
+    g.strokeColor = alpha(GOLD, 0.12);
+    g.moveTo(this.ghostStart.x, this.ghostStart.y);
+    g.quadraticCurveTo(this.ghostControl.x, this.ghostControl.y, this.ghostEnd.x, this.ghostEnd.y);
+    g.stroke();
+
+    g.lineWidth = 7;
+    g.strokeColor = alpha(GOLD, 0.86);
     g.moveTo(this.ghostStart.x, this.ghostStart.y);
     g.quadraticCurveTo(this.ghostControl.x, this.ghostControl.y, finger.x, finger.y);
     g.stroke();
 
+    g.lineWidth = 2.6;
+    g.strokeColor = alpha(WHITE, 0.72);
+    g.moveTo(this.ghostStart.x, this.ghostStart.y);
+    g.quadraticCurveTo(this.ghostControl.x, this.ghostControl.y, finger.x, finger.y);
+    g.stroke();
+
+    // Direction chevrons along the rail, kept outside the finger.
+    for (let i = 1; i <= 3; i++) {
+      const q = i / 4;
+      const a = quad(this.ghostStart, this.ghostControl, this.ghostEnd, Math.max(0, q - 0.035));
+      const b = quad(this.ghostStart, this.ghostControl, this.ghostEnd, Math.min(1, q + 0.035));
+      const dx = b.x - a.x; const dy = b.y - a.y;
+      const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+      const ux = dx / len; const uy = dy / len;
+      const px = b.x; const py = b.y;
+      g.lineWidth = 3;
+      g.strokeColor = alpha(GOLD, 0.92);
+      g.moveTo(px - ux * 13 - uy * 8, py - uy * 13 + ux * 8);
+      g.lineTo(px, py);
+      g.lineTo(px - ux * 13 + uy * 8, py - uy * 13 - ux * 8);
+      g.stroke();
+    }
+
     // Start target: 24px ring + 8px white core.
-    g.lineWidth = 2;
-    g.strokeColor = alpha(GOLD, 0.82);
+    g.lineWidth = 2.6;
+    g.strokeColor = alpha(GOLD, 0.95);
     g.circle(this.ghostStart.x, this.ghostStart.y, 24);
     g.stroke();
-    g.fillColor = alpha(WHITE, 0.92);
+    g.fillColor = alpha(WHITE, 0.98);
     g.circle(this.ghostStart.x, this.ghostStart.y, 8);
     g.fill();
 
     // End target: 32px ring, where the ghost finger lets go.
-    g.lineWidth = 2.4;
-    g.strokeColor = alpha(GOLD, 0.52);
+    g.lineWidth = 3;
+    g.strokeColor = alpha(GOLD, 0.92);
     g.circle(this.ghostEnd.x, this.ghostEnd.y, 32);
     g.stroke();
 
-    this.drawGhostFinger(g, finger, tangent);
+    this.drawGhostFinger(g, finger, this.ghostTangent(t));
   }
 
   private ghostTangent(t: number): LinePoint {

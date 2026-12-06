@@ -327,7 +327,81 @@ git commit -m "spike: add five-layer kill impact"
 > - 仍扣分：纸裂白唇偏亮、敌人两半仍偏黑块/右半贴边、墨爆被刀光抢走、人物肩口/腿部纸片感；自评 89，**未到 90**，Task 0R 仍 HOLD，Task 1 阻塞。
 > - 证据 `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-C/kill-6frame-contact.png`；报告 `spike-0R-report.md` §10。
 
+#### Task 0R-E: 源图三姿势保真（0R-D 前置，0.5-1 天）
+
+> **2026-12-06 执行结果：** Step 1–5 已完成并出 Web/微信证据；Step 6 未完成（自评 88/100，未过 90，未提交 gate）。ghost 起点仍未精确到剑手，纸裂偏细，真机/3 人评分未做。详细见 `docs/superpowers/verification/2026-12-04-one-cut-visual/spike-0R-report.md` §11。0R-E 状态为 **部分 PASS**，Task 0R 继续 HOLD，下一步 0R-F 收口后再进 0R-D。
+
+**背景：** AI 16 节点拆件合成未过 A 项（12-14/20），且出现手脚粘连/黑柱。设计稿同源的三张全身姿势 `hero_idle/slash/dash` 可达 A1-A3 18-19/20。0R-E 用源图三姿势作为可见英雄，先把 A 项拉回 90 红线，再复评；这是 spec 6.14-C 的有证据例外，不是取消 90 红线。
+
+**Files:**
+- Create: `games/one-cut/assets/resources/spike/hero/rig_v3/pose_idle.png`
+- Create: `games/one-cut/assets/resources/spike/hero/rig_v3/pose_dash.png`
+- Create: `games/one-cut/assets/resources/spike/hero/rig_v3/pose_slash.png`
+- Create: 同名 `.meta`（subMetas 384×512、type sprite、`packageName: one-cut`）
+- Modify: `games/one-cut/assets/scripts/spike/SpikeController.ts`
+- Modify: `games/one-cut/assets/scripts/spike/SpikeLinePreview.ts`（若提示 ghost 在本文件）
+- Modify: `docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §6.13/§6.14/§6.15.2
+- Modify: `docs/superpowers/verification/2026-12-04-one-cut-visual/spike-0R-report.md`
+
+**Step 1: 源图预处理（保留原始 1330×1773，不覆盖）**
+
+- `hero_idle_src.png`：已透明底，直接 `trim`；按 alpha bbox `(125,185)-(1184,1672)` 裁到 1059×1487，再等比缩到高 600。
+- `hero_slash_src.png` / `hero_dash_src.png`：RGB 白底，先四角 floodfill 去白（tolerance 18），再 trim；三张统一高 600，短边不放大，透明留白保留。
+- 产物只写 `assets/resources/spike/hero/rig_v3/`；不得把 `/tmp` 中间图直接当最终资产；每张必须在 100% 棋盘格上人工看边缘无白边/纸底。
+- 归一化尺寸期望：idle≈429×600、dash≈722×600、slash≈689×600；宽差异是姿势的自然投影，不得强行同宽。
+
+- [x] **Step 2: 控制器装配**
+
+- 新增 `poseIdle/poseDash/poseSlash` 三个 Sprite，Anchor `(0.5,0)`，同一 `HeroRoot`（`heroBaseX=-176, heroBaseY=-560`），scale `0.92`。
+- `HeroRig` 根节点**必须 `active=false`**；`rig_v2` 资源可以保留诊断，但不得双渲染。可见英雄只允许三姿势之一 active。
+- 状态：
+  - Idle：y=0，angle=-0.8°，bob ±1.8px，周期 2s；
+  - Dash 3.2-3.55s：切 `pose_dash`，angle -4°→-9°，scaleX 1.035/scaleY 0.975；
+  - Slash 3.55-4.55s：切 `pose_slash`，angle 1.5°，scale 1.025/0.985；
+  - Slash 结束回 Idle；任何输入/impact 只切一次，禁止两张全身图同时 active。
+- 残影：Dash 3 层（3.22/3.30/3.38s，alpha 0.16/0.10/0.06，金色墨影）；Slash 2 层（3.55/3.62s，alpha 0.12/0.07）；残影由同一 pose 复制，不得再用 rig。
+- 清掉 `compose()`/`renderAt()` 对 `rigRoot` 的可见依赖：保留无副作用的历史函数，或显式 `rigRoot.active=false` 后只更新姿势节点。
+
+- [x] **Step 3: 三秒手势提示**
+
+- `SpikeLinePreview` ghost 常驻：起点≈(-198,-280)，终点≈(93,-68)，与真实命中核心一致；不得画到敌人身体中心。
+- 轨道三层：墨底 alpha 0.38/宽 13、金身 7、暖白芯 2.6；叠 `按住起笔` / `松手` 两个标签；再画一次方向箭与起终点环。
+- 真实触摸预览线保留干笔 10/7px、金身 5.6px、白芯 2.6px；开始画线隐藏 ghost 与 `按住起笔`；`impactStarted`/击杀/松手后全部隐藏，不得在击杀帧残留提示。
+- 竖屏小屏复核：750×1334 设计宽度下标签不重叠；30% 缩略仍能看出“起点-终点-方向”。
+
+- [x] **Step 4: 击杀收紧（只动必要的五层）**
+
+- 纸屑改用短竖条/斜条（宽 8-16、高 26-54），纸白+暖灰，低 alpha 金边；不得再用大圆片。
+- 纸裂角度跟随 `lastSlashAngle` 的法线（斜裂），宽度收窄到 18-22px；保留分叉/纤维。
+- 金色刀光收成窄弧，峰值 alpha≤0.78；墨爆峰值 alpha≤0.6，避免盖住敌人两半。
+- 击杀尾帧仍须可见：两半 + 两枚核心碎片 + 8 纸屑 + 斜向纸裂 + 完美印章；`impactStarted=true` 后隐藏提示。
+
+- [x] **Step 5: 构建与证据**
+
+```bash
+npm run build:one-cut:web
+npm run build:one-cut:wechat
+```
+
+- 1080×1920 截图：idle、hint、dash、slash、120/200/300/450ms 击杀。
+- 微信：`open_project_window` → `simulator_refresh` → `simulator_screenshot` → `automation_game_action` swipe → `get_simulator_console`；console 必须有 `SPIKE dash` 与 `SPIKE kill impact`，`grep -i error` 为空。
+- 截图/console 写 `docs/superpowers/verification/2026-12-04-one-cut-visual/0R-E/`，报告 §11 记录构建号/时间。
+
+- [ ] **Step 6: 自评与提交**
+
+- 先自评 A-G；A≥18、E≥12；未做 3 人评分前只能写“自评 92，待 0R-D”，不得写“gate PASS”。
+- 提交：
+
+```bash
+git add games/one-cut/assets games/one-cut/assets/scripts docs/superpowers
+git commit -m "spike: source-pose hero and readable gesture hint"
+```
+
+**0R-E gate:** 三姿势切换无双渲染；提示 3 秒内可读；击杀五层可见；微信 console 无 error；A≥18/E≥12。通过后进入 0R-D 复评；不通过先修本任务，不得直接 Task 1。
+
 #### Task 0R-D: 0R 复评与 gate（1-2 天）
+
+> 2026-12-06：0R-D 之前插入 0R-E（源图三姿势保真）；0R-E 未过不得复评。
 
 **Files:**
 - Create: `docs/superpowers/verification/2026-12-04-one-cut-visual/spike-0R-report.md`

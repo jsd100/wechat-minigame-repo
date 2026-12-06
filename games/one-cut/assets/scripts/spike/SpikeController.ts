@@ -64,6 +64,7 @@ export class SpikeController extends Component {
   private world!: Node;
   private heroRoot!: Node;
   private heroDash!: Node;
+  private heroPoseIdle!: Node; private heroPoseDash!: Node; private heroPoseSlash!: Node;
   private rigRoot!: Node; private rigHips!: Node; private rigTorso!: Node;
   private rigHead!: Node; private rigArmBack!: Node; private rigArmFront!: Node;
   private rigSkirtBack!: Node; private rigSkirtFront!: Node; private rigBlade!: Node;
@@ -71,6 +72,7 @@ export class SpikeController extends Component {
   private rigParts: Node[] = [];
   private heroShadow!: Node;
   private ghostNodes: Node[] = [];
+  private slashGhostNodes: Node[] = [];
   private enemyRoot!: Node; private enemyBody!: Node; private enemyCore!: Node;
   private enemyHalfL!: Node; private enemyHalfR!: Node;
   private line!: Node; private arc!: Node; private burst!: Node;
@@ -82,6 +84,7 @@ export class SpikeController extends Component {
   private shards: Node[] = [];
   private flash!: Node;
   private arcCore!: Node; private arcBody!: Node; private arcDry!: Node;
+  private slashCrescent!: Node;
   private arcGhosts: Node[] = [];
   private shockRing!: Node; private shockOpacity!: UIOpacity;
   private coreFragL!: Node; private coreFragR!: Node;
@@ -141,6 +144,7 @@ export class SpikeController extends Component {
   private async build() {
     const names = [
       'hero/hero_dash',
+      'hero/rig_v3/pose_idle','hero/rig_v3/pose_slash','hero/rig_v3/pose_dash',
       'hero/rig_v2/head_hat','hero/rig_v2/torso',
       'hero/rig_v2/arm_back','hero/rig_v2/arm_front',
       'hero/rig_v2/skirt_back','hero/rig_v2/skirt_front',
@@ -178,6 +182,7 @@ export class SpikeController extends Component {
     (window as any).__spike = this;
     this.ready = true;
     this.renderAt(this.time);
+    this.anchorGhostToActors();
     console.log('SPIKE ready', names.length, 'textures', mats.length, 'materials');
   }
 
@@ -364,7 +369,7 @@ export class SpikeController extends Component {
   private setCaptureHidden(hidden: boolean) {
     const targets = [this.hudRoot, this.line, this.arc, this.arcCore, this.arcDry, this.flash,
       this.stamp, this.crack, this.burst, this.shockRing, this.coreFragL, this.coreFragR, ...this.arcGhosts,
-      ...this.ghostNodes, ...this.particles, ...this.shards];
+      ...this.ghostNodes, ...this.slashGhostNodes, ...this.particles, ...this.shards];
     for (const n of targets) if (n && n.isValid) n.active = !hidden && (n !== this.crack);
     this.linePreview?.setCaptureHidden(hidden);
   }
@@ -419,10 +424,27 @@ export class SpikeController extends Component {
     this.heroDash = this.texNode('HeroDash', this.heroRoot, 'hero/hero_dash', 0.5, 0, 'ink-hero');
     this.heroDash.active = false;
     this.buildHeroRig();
+    // 0R-E: the source three-pose set is the fidelity source of truth. The old
+    // 8-node puppet remains in the tree as a fallback/debug rig, but the visible
+    // hero uses these full-body source poses so the silhouette does not drift.
+    this.rigRoot.active = false;
+    const poseScale = 0.92;
+    this.heroPoseIdle = this.texNode('HeroPoseIdle', this.heroRoot, 'hero/rig_v3/pose_idle', 0.5, 0, 'ink-hero', poseScale);
+    this.heroPoseDash = this.texNode('HeroPoseDash', this.heroRoot, 'hero/rig_v3/pose_dash', 0.5, 0, 'ink-hero', poseScale);
+    this.heroPoseSlash = this.texNode('HeroPoseSlash', this.heroRoot, 'hero/rig_v3/pose_slash', 0.5, 0, 'ink-hero', poseScale);
+    this.heroPoseIdle.setPosition(new Vec3(0, 0, 0));
+    this.heroPoseDash.setPosition(new Vec3(0, 0, 0));
+    this.heroPoseSlash.setPosition(new Vec3(0, 0, 0));
+    this.heroPoseDash.active = false; this.heroPoseSlash.active = false;
     for (let i = 0; i < 3; i++) {
-      const g = this.texNode(`Ghost${i}`, this.world, 'hero/hero_dash', 0.5, 0, 'ink-hero');
+      const g = this.texNode(`Ghost${i}`, this.world, 'hero/rig_v3/pose_dash', 0.5, 0, 'ink-hero', poseScale);
       (g.getComponent(Sprite) as Sprite).color = new Color(255, 255, 255, 48);
       g.active = false; this.ghostNodes.push(g);
+    }
+    for (let i = 0; i < 2; i++) {
+      const g = this.texNode(`SlashGhostHero${i}`, this.world, 'hero/rig_v3/pose_slash', 0.5, 0, 'ink-hero', poseScale);
+      (g.getComponent(Sprite) as Sprite).color = new Color(224, 176, 92, 32);
+      g.active = false; this.slashGhostNodes.push(g);
     }
 
     this.enemyRoot = new Node('EnemyRoot'); this.enemyRoot.parent = this.world;
@@ -445,6 +467,9 @@ export class SpikeController extends Component {
     this.arcDry = this.spriteNode('SlashDry', this.world, 'vfx/white_stroke', 620, 24, 0.5, 0.5);
     this.arcDry.getComponent(Sprite)!.color = new Color(166, 112, 42, 255);
     this.arc.active = false; this.arcCore.active = false; this.arcDry.active = false;
+    this.slashCrescent = this.spriteNode('SlashCrescent', this.world, 'vfx/gold_arc', 560, 300, 0.5, 0.5);
+    (this.slashCrescent.getComponent(Sprite) as Sprite).color = new Color(236, 184, 86, 255);
+    this.slashCrescent.active = false;
     for (let i = 0; i < 3; i++) {
       const g = this.spriteNode(`SlashGhost${i}`, this.world, 'vfx/white_stroke', 620, 34, 0.5, 0.5);
       g.getComponent(Sprite)!.color = new Color(210, 156, 66, 255);
@@ -522,6 +547,28 @@ export class SpikeController extends Component {
     }
   }
 
+  private anchorGhostToActors() {
+    if (!this.linePreview) return;
+    const ui = this.root.getComponent(UITransform);
+    if (!ui) return;
+    // The idle pose is authored at 600px high, anchored at the feet. The sword
+    // hand sits at ~(-125,-207) in canvas-local design units; the endpoint is
+    // resolved from the actual core so a layout tweak cannot detach the hint.
+    const core = this.enemyCore.worldPosition.clone();
+    const end = ui.convertToNodeSpaceAR(core);
+    // Resolve the sword hand from the live hero root instead of guessing root
+    // coordinates: Canvas/root transforms differ between web and WeChat.
+    const handWorld = this.heroRoot.worldPosition.clone();
+    handWorld.x += 205;
+    handWorld.y += 20;
+    const hand = ui.convertToNodeSpaceAR(handWorld);
+    const start = { x: hand.x, y: hand.y };
+    this.linePreview.setGhostPoints(start, { x: end.x, y: end.y });
+    this.linePreview.setCore({ x: end.x, y: end.y });
+    console.log('SPIKE ghost anchor', `s=${start.x},${start.y}`,
+      `e=${end.x.toFixed(1)},${end.y.toFixed(1)}`);
+  }
+
   update(dt: number) {
     if (!this.ready) return;
     const dtMs = dt * 1000;
@@ -568,7 +615,8 @@ export class SpikeController extends Component {
       }
     }
     this.renderAt(this.time);
-    const allowGhost = this.mode === 'play' && !this.dashing && !(this.linePreview?.isDrawing() ?? false);
+    if (this.dashing || this.impactStarted) this.linePreview?.setGhostEnabled(false);
+    const allowGhost = this.mode === 'play' && !this.dashing && !this.impactStarted && !(this.linePreview?.isDrawing() ?? false);
     this.linePreview?.update(dt, allowGhost);
     this.frames++;
     const now = performance.now();
@@ -592,6 +640,7 @@ export class SpikeController extends Component {
     const coreX = enemyX - 7, coreY = enemyY + 182;
     const ease = (k: number) => k * k * (3 - 2 * k);
     const phase = this.impact.phaseAt(this.impactStarted ? this.impactT : 9999, this.impactPerfect);
+    if (this.impactStarted && this.linePreview) this.linePreview.setGhostEnabled(false);
     const slashAngle = this.impactStarted
       ? this.lastSlashAngle
       : Math.atan2(coreY + 500, coreX + 118) * 180 / Math.PI;
@@ -616,6 +665,8 @@ export class SpikeController extends Component {
     let torsoA = 0, headA = 0, hatA = 0;
     let armLA = 6, armRA = -5, swordA = 14;
     let legLA = 0, legRA = 0, hipLift = 0, torsoShift = 0;
+    let pose: 'idle' | 'dash' | 'slash' = 'idle';
+    let poseAngle = -0.6, poseSX = 1, poseSY = 1, poseBob = 0, poseShift = 0;
     const breathe = Math.sin(t * 2.4);
     if (p >= 1.6 && p < 3.2) {
       // draw: settle, lift the sword arm, point the blade at the core
@@ -629,8 +680,10 @@ export class SpikeController extends Component {
       swordA = 14 + 18 * k;
       armLA = 6 + 5 * k;
       legLA = -4 * k; legRA = 5 * k;
+      pose = 'idle'; poseAngle = -0.9;
     } else if (p >= 3.2 && p < 3.55) {
       const k = ease(Math.min(1, (p - 3.2) / 0.35));
+      pose = 'dash'; poseAngle = -4 - 5 * k; poseSX = 1 + 0.035 * k; poseSY = 1 - 0.025 * k; poseShift = -8 * k;
       hx = heroBaseX + (-118 - heroBaseX) * k;
       hy = heroBaseY + (-500 - heroBaseY) * k;
       hrot = -8 - 4 * k;
@@ -643,7 +696,7 @@ export class SpikeController extends Component {
       hipLift = 8 * Math.sin(k * Math.PI);
       shakeX = 2 * k;
     } else if (p >= 3.55 && p < 4.55) {
-      hx = -118; hy = -500; hrot = 3;
+      hx = -118; hy = -500; hrot = 3; pose = 'slash'; poseAngle = 1.5; poseSX = 1.025; poseSY = 0.985;
       // slash: torso twists, sword arm crosses the body; the arc and ink burst carry impact
       const k = Math.min(1, (p - 3.55) / 0.18);
       torsoA = 8 - 4 * k;
@@ -658,7 +711,7 @@ export class SpikeController extends Component {
       }
       if (p > 4.55) halpha = Math.max(0, 255 * (1 - (p - 4.55) / 0.5));
     } else if (p >= 4.55 && p < 6.4) {
-      hx = -118; hy = -500; halpha = 255;
+      hx = -118; hy = -500; halpha = 255; pose = 'idle'; poseAngle = -0.8;
       torsoA = 2; headA = 1; hatA = 2; armLA = 7; armRA = -7; swordA = 16;
       legLA = 2; legRA = -2;
     } else if (p >= 6.4) {
@@ -676,9 +729,19 @@ export class SpikeController extends Component {
     if (p > 9.55) halpha = Math.max(0, 255 * (1 - (p - 9.55) / 0.3));
     if (p < 0.25) halpha = Math.min(halpha, 255 * (p / 0.25));
 
+    // The visible hero is the three-pose source set. The 8-node rig is kept
+    // inactive for diagnostics; it must never double-render under the pose.
+    const bob = pose === 'idle' ? Math.sin(t * 2.4) * 1.8 : 0;
+    const poseNodes = [this.heroPoseIdle, this.heroPoseDash, this.heroPoseSlash];
+    const activePose = pose === 'dash' ? this.heroPoseDash : pose === 'slash' ? this.heroPoseSlash : this.heroPoseIdle;
+    for (const n of poseNodes) n.active = n === activePose;
+    activePose.setPosition(new Vec3(poseShift, bob, 0));
+    activePose.setScale(new Vec3(poseSX, poseSY, 1));
+    activePose.angle = poseAngle;
+    for (const n of poseNodes) this.setAlpha(n, halpha);
     this.heroRoot.setPosition(new Vec3(hx, hy, 0));
     this.heroRoot.angle = hrot;
-    this.setRigAlpha(halpha);
+    this.setRigAlpha(0);
     this.rigHips.setPosition(new Vec3(0, 425 + hipLift, 0));
     this.rigTorso.angle = Math.max(-12, Math.min(15, torsoA));
     this.rigTorso.setPosition(new Vec3(torsoShift, -46, 0));
@@ -702,6 +765,19 @@ export class SpikeController extends Component {
         g.setPosition(new Vec3(hx - 34 - i * 34, hy - i * 2, 0));
         g.angle = hrot;
         this.setAlpha(g, 44 - i * 11);
+      }
+    }
+
+    // slash afterimages: two low-alpha paper ghosts on the cut, not a full trail.
+    const slashGhostOn = p >= 3.55 && p < 3.9;
+    for (let i = 0; i < this.slashGhostNodes.length; i++) {
+      const g = this.slashGhostNodes[i];
+      g.active = slashGhostOn;
+      if (slashGhostOn) {
+        g.setPosition(new Vec3(hx - 16 - i * 20, hy - 2 - i * 3, 0));
+        g.angle = hrot + 2 + i * 1.5;
+        g.setScale(new Vec3(0.92, 0.92, 1));
+        this.setAlpha(g, 38 - i * 12);
       }
     }
 
@@ -731,26 +807,26 @@ export class SpikeController extends Component {
     if (splitOn) {
       const k = phase.split;
       const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
-      const sep = 40 + 60 * k;
+      const sep = 24 + 40 * k;
       const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
       this.enemyHalfL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
       this.enemyHalfR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
       this.enemyHalfL.angle = slashAngle + 22 * k;
       this.enemyHalfR.angle = slashAngle - 22 * k;
       this.setAlpha(this.enemyHalfL, fade); this.setAlpha(this.enemyHalfR, fade);
-      this.enemyHalfL.setScale(new Vec3(spawn * 0.55, spawn * 0.55, 1));
-      this.enemyHalfR.setScale(new Vec3(spawn * 0.55, spawn * 0.55, 1));
+      this.enemyHalfL.setScale(new Vec3(spawn * 0.62, spawn * 0.62, 1));
+      this.enemyHalfR.setScale(new Vec3(spawn * 0.62, spawn * 0.62, 1));
     }
     const fragOn = this.impactStarted && p < 5.55;
     this.coreFragL.active = fragOn; this.coreFragR.active = fragOn;
     if (fragOn) {
       const k = phase.split;
-      const sep = 40 + 60 * k;
-      const nx = Math.cos(slashNormal), ny = Math.sin(slashNormal);
+      const sep = 6 + 10 * k;
+      const nx = Math.cos(slashAngle * Math.PI / 180), ny = Math.sin(slashAngle * Math.PI / 180);
       const fade = p > 4.75 ? Math.max(0, 255 * (1 - (p - 4.75) / 0.8)) : 255;
-      this.coreFragL.setPosition(new Vec3(enemyX - nx * sep, enemyY - ny * sep, 0));
-      this.coreFragR.setPosition(new Vec3(enemyX + nx * sep, enemyY + ny * sep, 0));
-      this.coreFragL.setScale(new Vec3(0.72, 0.72, 1)); this.coreFragR.setScale(new Vec3(0.72, 0.72, 1));
+      this.coreFragL.setPosition(new Vec3(coreX - nx * sep, coreY - ny * sep, 0));
+      this.coreFragR.setPosition(new Vec3(coreX + nx * sep, coreY + ny * sep, 0));
+      this.coreFragL.setScale(new Vec3(0.24, 0.24, 1)); this.coreFragR.setScale(new Vec3(0.24, 0.24, 1));
       this.setAlpha(this.coreFragL, fade); this.setAlpha(this.coreFragR, fade);
     }
 
@@ -779,11 +855,17 @@ export class SpikeController extends Component {
     this.arc.active = arcOn;
     this.arcCore.active = arcOn;
     this.arcDry.active = arcOn;
+    this.slashCrescent.active = arcOn;
     if (arcOn) {
+      this.slashCrescent.setPosition(new Vec3(arcX, arcY + 18, 0));
+      this.slashCrescent.angle = slashAngle + 90;
+      const cs = 0.72 + 0.18 * arcK;
+      this.slashCrescent.setScale(new Vec3(cs, cs, 1));
+      this.setAlpha(this.slashCrescent, 95 * arcFade);
       for (const [n, w, h, a] of [
-        [this.arcDry, 600, 28, 120],
-        [this.arc, 600, 58, 210],
-        [this.arcCore, 600, 10, 255],
+        [this.arcDry, 430, 14, 75],
+        [this.arc, 430, 10, 170],
+        [this.arcCore, 430, 3, 240],
       ] as [Node, number, number, number][]) {
         n.setPosition(new Vec3(arcX, arcY, 0));
         n.angle = slashAngle;
@@ -843,10 +925,11 @@ export class SpikeController extends Component {
         const spread = (i / Math.max(1, phase.shardCount) - 0.5) * 2.2;
         const a = slashNormal + spread;
         const dist = 24 + (132 + (i % 4) * 40) * k;
-        n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist - 42 * k, 0));
+        n.setPosition(new Vec3(coreX + Math.cos(a) * dist, coreY + Math.sin(a) * dist - 34 * k, 0));
         n.angle = this.lastSlashAngle + i * 37 + k * 210;
-        n.setScale(new Vec3(0.85 + 0.65 * (1 - k), 0.85 + 0.65 * (1 - k), 1));
-        this.setAlpha(n, Math.max(0, 255 * (1 - k)));
+        const sc = 0.55 + 0.35 * (1 - k);
+        n.setScale(new Vec3(sc, sc, 1));
+        this.setAlpha(n, this.impactT < 150 ? 255 : Math.max(0, 255 * (1 - (this.impactT - 150) / 110)));
       }
     }
 
@@ -859,6 +942,8 @@ export class SpikeController extends Component {
     this.crack.active = false; // baked fallback is intentionally retired
     if (this.crackPane) this.crackPane.active = !!crackOn;
     if (crackOn && this.crackPane) {
+      this.crackPane.angle = this.lastSlashAngle + 90;
+      this.crackPane.setScale(new Vec3(0.68, 1, 1));
       const k = Math.max(0, Math.min(1, (this.impactT - 120) / 180));
       const fade = this.impactT > 390 ? Math.max(0, 255 * (1 - (this.impactT - 390) / 60)) : 255;
       this.setAlpha(this.crackPane, fade);

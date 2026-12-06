@@ -1,7 +1,7 @@
 # Task 0R-A — 真实触摸与首次三秒手势层
 
 - 日期：2026-12-05
-- 状态：**0R-A / 0R-B PASS**；Task 0R 全局仍 **HOLD**，等待 0R-C（五层击杀）、0R-D（复评/真机）。
+- 状态：**0R-A / 0R-B / 0R-C 机械项 PASS，0R-E 部分 PASS（自评 88）**；Task 0R 全局仍 **HOLD**，等待 0R-F 视觉收口、0R-D 复评/真机。
 - 计划：`docs/superpowers/plans/2026-12-04-one-cut-ink-mvp.md` Task 0R-A
 - 规格：`docs/superpowers/specs/2026-12-04-one-cut-ink-design.md` §4.2.1、§4.3
 
@@ -438,4 +438,127 @@ SPIKE kill impact 60 ms 8 shards
 npm test --workspace=one-cut
 # Web build + 8126 预览
 # 微信 build 后覆写 appid，fullMode open/refresh，automation swipe
+```
+
+
+---
+
+## 11. Task 0R-E — 源图三姿势英雄、可读手势提示与击杀收紧
+
+- 日期：2026-12-06
+- 结论：**0R-E 部分 PASS**；A/B/C/D/E/F 最低分均过，但总分 **88/100**，未过 90 红线。Task 0R 仍 **HOLD**。
+- 关键裁决：AI 16 节点拆件拼装无法稳定对齐肩口、袖口、裤腿和墨层，A 项只有 12–14/20，已放弃主视觉；可见英雄改为与设计稿同源的 `hero_idle/slash/dash` 三姿势全身 Sprite（spec 6.15.2-E 的有证据例外）。16 节点保留为后续“从源图切件”的任务，不把 AI 拆件接回主视觉。
+
+### 11.1 资产
+
+| 资产 | 尺寸 | 说明 |
+| --- | ---: | --- |
+| `assets/resources/spike/hero/rig_v3/pose_idle.png` | 427×600 | 透明底，直接 trim；侧身 3/4、斗笠、宽肩、白交领、金线 |
+| `pose_dash.png` | 725×600 | 白底四角 floodfill 去白后 trim；前倾突进 |
+| `pose_slash.png` | 696×600 | 白底四角 floodfill 去白后 trim；挥刀侧身 |
+
+三张统一高 600，短边不放大；保留原始 `hero_idle_src/hero_slash_src/hero_dash_src` 不覆盖。
+
+### 11.2 控制器与提示
+
+`SpikeController.ts`：
+
+- 新增 `HeroPoseIdle/Dash/Slash`，同一 `HeroRoot`，Anchor `(0.5,0)`，`poseScale=0.92`，`heroBaseX=-176, heroBaseY=-560`。
+- `HeroRig` 根节点 `active=false`；可见英雄只允许三姿势之一 active。
+- 状态：idle 呼吸 bob ±1.8、angle -0.8°；dash 3.2–3.55s 切 `pose_dash`、angle -4°→-9°；slash 3.55–4.55s 切 `pose_slash`、angle 1.5°。
+- dash 3 层残影、slash 2 层纸影，全部由同一 pose 复制，不再用 rig。
+- 删除残留 `SPIKE layout root` 调试日志；最终微信 console 不再出现。
+
+`SpikeLinePreview.ts`：
+
+- 常驻 ghost：墨底 13px、金身 7px、暖白芯 2.6px、方向箭头、起点 24px 环、终点 32px 环、`按住起笔`/`松手` 标签。
+- 真实触摸线：干笔 10/7px、金身 5.6px、白芯 2.6px。
+- 开始画线、dash、impact 时 `setGhostEnabled(false)`，击杀帧不残留提示。
+- 提示起点改为从 `heroRoot.worldPosition` 加偏移后经 `UITransform.convertToNodeSpaceAR` 解析，避免 Web/微信 root 变换差异；当前起点仍落在英雄胯部/左手附近，未到右手剑柄，见 11.6。
+
+### 11.3 击杀收紧
+
+| 层 | 参数 |
+| --- | --- |
+| hitstop | 60ms |
+| 敌人两半 | `sep=24+40k`，scale 0.62 |
+| 核心碎片 | `coreX/coreY` 附近，沿刀线 `sep=6+10k`，scale 0.24 |
+| 纸屑 | 不透明更久、更小，宽 8–16、高 26–54 的斜条 |
+| 刀光 | `arcDry 430×14`、`arc 430×10`、`arcCore 430×3`，同 `white_stroke` tint |
+| 纸裂 | `crackPane.scaleX=0.68`，`angle=lastSlashAngle+90`；shader `lip` 0.08/0.06，暗缝为主 |
+
+### 11.4 构建与微信验证
+
+- Web：Cocos CLI `build.web-mobile.json`，最终预览 `http://127.0.0.1:8141/`（旧 8126 缓存不可用）。
+- 微信：Cocos CLI `build.wechatgame.json`，构建后覆写 `project.config.json` 的 `appid=wxfe75abd39720dee6`；微信开发者工具 fullMode + `simulator_refresh`。
+- 微信 swipe：`150,850 → 365,681`（592×1280 截图坐标），触发成功。
+
+console：
+
+```text
+SPIKE rig nodes Hips,SkirtBack,Torso,SkirtFront,ArmBack,Head,ArmFront,Blade
+SPIKE input ready ui=750x1625.5813953488373
+SPIKE ready 35 textures 6 materials
+SPIKE dash 347 px 18 points
+SPIKE kill impact 60 ms 8 shards
+```
+
+`grep -i error`：空字符串（无匹配行）。
+
+### 11.5 证据
+
+目录：`docs/superpowers/verification/2026-12-04-one-cut-visual/0R-E/`
+
+| 文件 | 内容 |
+| --- | --- |
+| `web-idle.png` | Web 702×759 idle：源图侧身英雄 + 常驻 ghost + 起点/终点标签 |
+| `web-kill-120.png` | Web 120ms：白闪、两半、纸屑、金色刀光 |
+| `web-kill-200.png` | Web 200ms：两半、两枚小核心碎片、斜纸裂、完美印章 |
+| `wechat-idle-final2.png` | 微信 592×1280 idle：源图英雄、ghost 墨底线、起点/终点标签 |
+| `wechat-kill2.jpg` | 微信击杀中段：两半、红核心碎片、纸裂、完美印章（手部锚定前的同一 0R-E 构建；VFX 未变） |
+| `wechat-kill-final.png` | 最终构建 swipe 后截图；截图返回时已回 idle，kill 由 console 证明 |
+
+### 11.6 0R-E 自评（6.13 口径）
+
+| 维度 | 权重 | 得分 | 依据 |
+| --- | ---: | ---: | --- |
+| A 造型/剪影 | 20 | 18 | 源图英雄与设计稿同源，侧身 3/4、斗笠、宽肩、白交领、金线正确；敌人两半仍是黑块，A 只给 18 |
+| B 水墨材质/纸感 | 15 | 13 | 纸纹/墨边/2–3 层墨块成立；源图边缘偶有硬切 |
+| C 金线/朱砂系统 | 15 | 13 | 金线白芯/金身/干笔可读；200ms 金色刀光仍偏宽 |
+| D 构图/背景层次 | 15 | 14 | 留白和三层景深成立；门楼压角色 |
+| E 动画/打击感 | 15 | 14 | 6 状态、hitstop、震屏、慢动作、方向性切开都有；纸裂偏细 |
+| F UI/字体/印章 | 10 | 8 | 手写中文/印章/安全区成立；起点提示在胯部，不是剑手 |
+| G 性能/小屏可读 | 10 | 8 | 微信模拟器可跑；真机 fps/drawcall/包体未测，按 80% 计 |
+| **总分** | **100** | **88** | **未过 90；Task 0R 仍 HOLD** |
+
+### 11.7 未解决 / 不得进入 Task 1
+
+1. ghost 起点环仍在英雄胯部/左手附近，不在右手剑柄；已尝试固定坐标、`heroRoot.worldPosition` 偏移、`convertToNodeSpaceAR`，视觉只小幅移动，根因未确认。当前以“按住起笔”标签 + 轨迹可读性兜底，但不能算精确手部锚定。
+2. 纸裂仍偏细，200ms 像棕色枝条；加白唇会变白带，需重做 mask 或改 RenderTexture 撕纸，不建议继续盲调 alpha。
+3. 微信 dash 截图英雄与敌人重叠成黑块；突进贴脸构图是否接受未裁决。
+4. 3 人独立评分、5 人 3 秒盲测、真机 fps/内存/包体全部未做；模拟器数据不能代替真机。
+5. 16 节点可见纸偶未交付；当前是 spec 6.15.2-E 的例外，不是 16 节点验收通过。
+
+### 11.8 下一步
+
+- **0R-F（建议）**：只做三件事，不再扩大范围：
+  1. 把 ghost 起点改为在英雄 `HeroRoot` 下挂一个 `HandAnchor` 子节点，用该节点世界坐标转 root local；先在 Web 打印/截图确认，再进微信。
+  2. 纸裂 mask 重做：暗缝 + 1–2px 暖白裂唇 + 2–3 根分叉纤维，200ms 不再像单根枝条；或用 RenderTexture 真实撕纸。
+  3. 3 人评分 + 5 人 3 秒测试；总分 ≥90 才进 0R-D，否则继续 HOLD。
+- 0R-D / Task 1 继续阻塞；不得用“源图三姿势已好看”跳过 90 红线。
+
+### 11.9 复现
+
+```bash
+# Web
+./.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project games/one-cut \
+  --build "configPath=$(pwd)/games/one-cut/build.web-mobile.json"
+
+# 微信
+./.tooling/apps/CocosCreator.app/Contents/MacOS/CocosCreator \
+  --project games/one-cut \
+  --build "configPath=$(pwd)/games/one-cut/build.wechatgame.json"
+# 构建后覆写 games/one-cut/build/wechatgame/project.config.json 的 appid
+# 微信开发者工具打开 games/one-cut/build/wechatgame，simulator_refresh，automation_game_action swipe
 ```
